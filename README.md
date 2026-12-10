@@ -425,6 +425,16 @@ Maintainer flow:
 7. To release the npm package, run `publish-npm.yml` from `main` with `dry_run=false`. The workflow installs and tests the tarball before it stages the same file on npm. After npm accepts it for staging, the workflow creates the Git tag and GitHub Release.
 8. Review the staged version under **Staged Packages** on npmjs.com and approve it with 2FA to make it public. From a directory outside the repository, you can also run `npm stage list markdown-studio` and `npm stage approve <stage-id>`.
 
+#### Recover an interrupted npm release
+
+If npm accepted the tarball and GitHub failed to create the tag or release, keep the version private during recovery. A rerun cannot stage the same version while it is still pending. [npm staged publishing reference](https://docs.npmjs.com/cli/v11/commands/npm-stage/)
+
+1. From outside the repository, run `npm stage list markdown-studio` to find the stage ID for the failed release. Run `npm stage reject <stage-id>` and complete the 2FA prompt.
+2. Fix the cause of the GitHub failure. Rerun the original workflow run to use the same commit. The workflow reuses the release tag if it already points to that commit.
+3. After the workflow succeeds, approve the new staged version with 2FA.
+
+If the version is already public, complete the missing GitHub steps for the original commit. Use the Release App to create the tag if it is missing, then create the GitHub Release from that tag.
+
 #### Set up staged npm publishing
 
 1. In GitHub, create the `npm` environment and allow deployments from the `main` branch only.
