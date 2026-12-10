@@ -8,11 +8,6 @@ on:
         required: true
         default: false
         type: boolean
-      ref:
-        description: Git ref to publish from
-        required: true
-        default: main
-        type: string
 
 permissions: {}
 
@@ -22,24 +17,32 @@ concurrency:
 
 jobs:
   publish:
-    name: Build and publish npm package
+    name: Build and stage npm package
     runs-on: ubuntu-24.04
+    environment: npm
     permissions:
       contents: write
       id-token: write
     steps:
+      - name: Require main
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow from the main branch." >&2
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
           fetch-depth: 0
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
           node-version-file: .node-version
-          cache: true
+          cache: false
           registry-url: https://registry.npmjs.org
           run-install: |
             args:
@@ -67,73 +70,136 @@ jobs:
             echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Require an unpublished npm version
+        if: ${{ !inputs.dry_run }}
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ steps.publish_meta.outputs.version }}
+        shell: bash
+        run: |
+          npm view markdown-studio versions --json --prefer-online --registry=https://registry.npmjs.org |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs"
+
+              const versions = JSON.parse(readFileSync(0, "utf8"))
+              if (!Array.isArray(versions)) throw new Error("Expected an npm version list.")
+              if (versions.includes(process.argv[1])) {
+                console.error(`markdown-studio@${process.argv[1]} already exists on npm.`)
+                process.exitCode = 1
+              }
+            ' "$VERSION"
+
+      - name: Check for an existing publish tag
+        id: publish_tag
+        if: ${{ !inputs.dry_run }}
+        env:
+          RELEASE_SHA: ${{ steps.publish_meta.outputs.sha }}
+          RELEASE_TAG: ${{ steps.publish_meta.outputs.tag }}
+        shell: bash
+        run: |
+          tag_sha="$(git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG^{commit}")" || tag_sha=""
+          if [[ -n "$tag_sha" && "$tag_sha" != "$RELEASE_SHA" ]]; then
+            echo "Tag $RELEASE_TAG already exists on a different commit: $tag_sha" >&2
+            exit 1
+          fi
+          echo "sha=$tag_sha" >> "$GITHUB_OUTPUT"
+
       - name: Generate release notes
         run: >
           node ./scripts/generate-release-notes.mjs
           --changelog packages/cli/CHANGELOG.md
-          --current-tag "${{ steps.publish_meta.outputs.tag }}"
-          --ref "${{ steps.publish_meta.outputs.sha }}"
-          --tag-pattern "npm-v*"
           --artifact-type npm
           --version "${{ steps.publish_meta.outputs.version }}"
           --output "${{ runner.temp }}/npm-release-notes.md"
 
-      - name: Build npm package
-        run: vpr build:npm
+      - name: Build and pack npm package
+        id: pack
+        env:
+          VERSION: ${{ steps.publish_meta.outputs.version }}
+        shell: bash
+        run: |
+          vpr pack:npm
+          tarball="$GITHUB_WORKSPACE/.tmp/npm-pack/markdown-studio-$VERSION.tgz"
+          test -f "$tarball"
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
 
-      - name: Verify npm package contents
-        run: vpr --filter markdown-studio pack:check
+      - name: Test the packed npm package
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        shell: bash
+        run: |
+          smoke_dir="$(mktemp -d "$RUNNER_TEMP/npm-smoke.XXXXXX")"
+          node -p 'JSON.stringify({ private: true, devEngines: require("./package.json").devEngines })' > "$smoke_dir/package.json"
+          cd "$smoke_dir"
+          vp add --ignore-scripts "$TARBALL"
+
+          ./node_modules/.bin/markdown-studio --no-open > server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for ((attempt = 0; attempt < 50; attempt++)); do
+            url="$(sed -n 's/^Markdown Studio is running at //p' server.log)"
+            if [[ -n "$url" ]]; then
+              curl --fail --silent --show-error --max-time 10 "$url/" --output /dev/null
+              exit 0
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 0.2
+          done
+
+          cat server.log >&2
+          echo "The installed Markdown Studio server did not start." >&2
+          exit 1
+
+      - name: Stage the tarball on npm
+        if: ${{ !inputs.dry_run }}
+        working-directory: ${{ runner.temp }}
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          NPM_TAG: ${{ steps.publish_meta.outputs.npm_tag }}
+        run: npm stage publish "$TARBALL" --tag "$NPM_TAG" --provenance
 
       - name: Create release app token
         id: release-app-token
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !steps.publish_tag.outputs.sha }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
 
-      - name: Ensure publish tag exists
-        if: ${{ !inputs.dry_run }}
+      - name: Create publish tag
+        if: ${{ !inputs.dry_run && !steps.publish_tag.outputs.sha }}
         env:
           GH_TOKEN: ${{ steps.release-app-token.outputs.token }}
           RELEASE_SHA: ${{ steps.publish_meta.outputs.sha }}
           RELEASE_TAG: ${{ steps.publish_meta.outputs.tag }}
         shell: bash
         run: |
-          set -euo pipefail
-          remote_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" --jq '.object.sha' 2>/dev/null)" || remote_sha=""
-
-          if [[ -n "$remote_sha" && "$remote_sha" != "$RELEASE_SHA" ]]; then
-            echo "Tag $RELEASE_TAG already exists on a different commit: $remote_sha" >&2
-            exit 1
-          fi
-
-          if [[ -z "$remote_sha" ]]; then
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
-              -f ref="refs/tags/${RELEASE_TAG}" \
-              -f sha="$RELEASE_SHA" >/dev/null
-          fi
-
-      - name: Publish npm package
-        if: ${{ !inputs.dry_run }}
-        working-directory: packages/cli
-        run: npm publish --provenance --tag "${{ steps.publish_meta.outputs.npm_tag }}"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${RELEASE_TAG}" \
+            -f sha="$RELEASE_SHA" >/dev/null
 
       - name: Publish GitHub release
         if: ${{ !inputs.dry_run }}
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        with:
-          tag_name: ${{ steps.publish_meta.outputs.tag }}
-          target_commitish: ${{ steps.publish_meta.outputs.sha }}
-          name: markdown-studio npm v${{ steps.publish_meta.outputs.version }}
-          body_path: ${{ runner.temp }}/npm-release-notes.md
-          prerelease: ${{ steps.publish_meta.outputs.is_prerelease }}
-          make_latest: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.publish_meta.outputs.tag }}
+          VERSION: ${{ steps.publish_meta.outputs.version }}
+          PRERELEASE: ${{ steps.publish_meta.outputs.is_prerelease }}
+        run: >
+          gh release create "$RELEASE_TAG"
+          --verify-tag
+          --title "markdown-studio npm v$VERSION"
+          --notes-file "$RUNNER_TEMP/npm-release-notes.md"
+          --prerelease="$PRERELEASE"
+          --latest=false
 
       - name: Report dry run result
         if: ${{ inputs.dry_run }}
         shell: bash
         run: |
           echo "Dry run completed for npm package version ${{ steps.publish_meta.outputs.version }}."
-          echo "Skipped npm publish with tag ${{ steps.publish_meta.outputs.npm_tag }}, skipped creating tag ${{ steps.publish_meta.outputs.tag }}, and skipped publishing the GitHub release."
+          echo "Skipped npm staging, tag creation, and publishing the GitHub release."
