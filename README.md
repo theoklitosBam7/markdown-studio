@@ -407,6 +407,8 @@ vp remove <pkg>       # Remove a dependency
 
 ### Releases
 
+The `Build macOS desktop release` pull request check runs for desktop code, shared app and IPC code, and build inputs such as the lockfile. The standalone `update-homebrew-tap.yml` workflow runs on Ubuntu and uses the DMG from an existing desktop release.
+
 Release intent is tracked with Changesets, and only the shipped artifacts carry release versions:
 
 - `@markdown-studio/desktop` for the macOS desktop app
