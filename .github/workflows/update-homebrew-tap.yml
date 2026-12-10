@@ -23,6 +23,7 @@ jobs:
   update-homebrew-tap:
     name: Update Homebrew tap
     runs-on: ubuntu-24.04
+    environment: desktop
     steps:
       - name: Resolve release metadata
         id: release_meta
@@ -35,8 +36,8 @@ jobs:
           version="$INPUT_VERSION"
           tag="$INPUT_TAG"
 
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid desktop version: $version" >&2
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Homebrew tap updates require a stable desktop version: $version" >&2
             exit 1
           fi
 
@@ -65,12 +66,6 @@ jobs:
           VERSION: ${{ steps.release_meta.outputs.version }}
         shell: bash
         run: |
-          if [[ -z "$TAP_TOKEN" ]]; then
-            echo "TAP_REPO_TOKEN secret is not set."
-            echo "Set the secret to a PAT with repo scope for theoklitosBam7/homebrew-tap to enable automatic cask updates."
-            exit 1
-          fi
-
           DMG_FILE=$(find "${{ runner.temp }}/release-assets" -maxdepth 1 -type f -name '*arm64*.dmg' | sort | head -n 1)
           if [[ -z "$DMG_FILE" ]]; then
             DMG_FILE=$(find "${{ runner.temp }}/release-assets" -maxdepth 1 -type f -name '*.dmg' | sort | head -n 1)
@@ -80,26 +75,4 @@ jobs:
             exit 1
           fi
 
-          tap_dir="$RUNNER_TEMP/homebrew-tap"
-          git clone --depth 1 https://github.com/theoklitosBam7/homebrew-tap.git "$tap_dir"
-
-          SHA256=$(sha256sum "$DMG_FILE" | awk '{print $1}')
-          CASK_FILE="$tap_dir/Casks/markdown-studio.rb"
-
-          if [[ ! -f "$CASK_FILE" ]]; then
-            echo "Cask file not found at $CASK_FILE"
-            exit 1
-          fi
-
-          sed -e "s/^  version \".*\"/  version \"${VERSION}\"/" \
-            -e "s/^  sha256 \".*\"/  sha256 \"${SHA256}\"/" "$CASK_FILE" > "$CASK_FILE.tmp"
-          mv "$CASK_FILE.tmp" "$CASK_FILE"
-
-          cd "$tap_dir"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet && echo "No changes to commit" && exit 0
-          git commit -m "Update markdown-studio to ${VERSION}"
-          git remote set-url origin "https://x-access-token:${TAP_TOKEN}@github.com/theoklitosBam7/homebrew-tap.git"
-          git push origin HEAD:main
+          bash .github/scripts/update-homebrew-tap.sh "$DMG_FILE" "$VERSION"

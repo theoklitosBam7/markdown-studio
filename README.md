@@ -422,8 +422,8 @@ Maintainer flow:
 2. Merge the pull request to `main`.
 3. GitHub Actions opens or updates a version pull request through `.github/workflows/version-packages.yml`.
 4. Merge the version pull request once the release versions and changelog entries look correct.
-5. Optionally run `.github/workflows/release-desktop.yml` and/or `.github/workflows/publish-npm.yml` with `dry_run=true` to validate the path without publishing.
-6. To release the desktop app, run `release-desktop.yml` with `dry_run=false` from the ref you want to ship.
+5. Optionally run `.github/workflows/release-desktop.yml` and/or `.github/workflows/publish-npm.yml` with `dry_run=true` to validate the path without publishing. A desktop dry run can use any ref.
+6. To release the desktop app, run `release-desktop.yml` with `dry_run=false` from `main`. The workflow checks the commit before it installs dependencies and builds. The protected publish job uploads both installers to a draft before it publishes the release. Prereleases leave the stable Homebrew cask unchanged.
 7. To release the npm package, run `publish-npm.yml` from `main` with `dry_run=false`. The workflow installs and tests the tarball before it stages the same file on npm. After npm accepts it for staging, the workflow creates the Git tag and GitHub Release.
 8. Review the staged version under **Staged Packages** on npmjs.com and approve it with 2FA to make it public. From a directory outside the repository, you can also run `npm stage list markdown-studio` and `npm stage approve <stage-id>`.
 
@@ -440,13 +440,27 @@ If the version is already public, complete the missing GitHub steps for the orig
 #### Set up staged npm publishing
 
 1. In GitHub, create the `npm` environment and allow deployments from the `main` branch only.
-2. After the staged publishing workflow reaches `main`, configure its trusted publisher just before the first release. Complete the first publish within two days of creating the trust configuration. Run this command from a directory outside the repository.
+2. Add `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` as secrets in that environment. The Release App needs write access to repository contents.
+3. After the staged publishing workflow reaches `main`, configure its trusted publisher just before the first release. Complete the first publish within two days of creating the trust configuration. Run this command from a directory outside the repository.
 
    ```bash
    npm trust github markdown-studio --file publish-npm.yml --repo theoklitosBam7/markdown-studio --env npm --allow-stage-publish
    ```
 
-3. In the npm package settings, remove the old direct-publish trust for `publish-npm.yml` and select **Require two-factor authentication and disallow tokens**.
+4. In the npm package settings, remove the old direct-publish trust for `publish-npm.yml` and select **Require two-factor authentication and disallow tokens**.
+
+#### Set up the desktop release environment
+
+1. In GitHub, create the `desktop` environment and allow deployments from `main` only. Add required reviewers if releases need a second approval.
+2. Add `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` as secrets in that environment. The Release App needs write access to repository contents.
+3. Add `TAP_REPO_TOKEN` as an environment secret with repo scope for `theoklitosBam7/homebrew-tap`.
+4. After both environments have their secrets, remove the repository copies of `RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`, and `TAP_REPO_TOKEN`.
+
+#### Recover an interrupted desktop release
+
+If the GitHub Release succeeded and the Homebrew tap update failed, use the existing published DMG. Do not rerun `release-desktop.yml`, since a published release is immutable and already has its assets.
+
+Run `update-homebrew-tap.yml` from `main` with `version` set to the published desktop version. Leave `tag` empty to use `desktop-v<version>`. The workflow downloads the DMG from that release and updates the cask with its version and checksum. Only stable releases update the cask.
 
 Scope changesets by user-visible impact:
 
@@ -477,7 +491,7 @@ Convenience commands for prerelease mode:
 
 Dry-run behavior:
 
-- `release-desktop.yml` still installs dependencies, runs quality checks, builds artifacts, and generates release notes, but skips tag creation and GitHub release publishing
+- `release-desktop.yml` still verifies the checked-out commit, installs dependencies, builds artifacts, checks that the DMG and ZIP exist and are non-empty, and generates release notes. It skips tag creation, GitHub release publishing, and Homebrew cask updates
 - `publish-npm.yml` builds, packs, installs, and tests the npm package and generates release notes. It skips npm staging, tag creation, and GitHub release publishing
 
 ### Architecture Highlights
