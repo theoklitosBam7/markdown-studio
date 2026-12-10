@@ -21,6 +21,7 @@ jobs:
       run_label_validation: ${{ steps.compute.outputs.run_label_validation }}
       run_changeset_check: ${{ steps.compute.outputs.run_changeset_check }}
       run_full_workflow: ${{ steps.compute.outputs.run_full_workflow }}
+      run_desktop_build: ${{ steps.release_filter.outputs.desktop_build_changes }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +59,12 @@ jobs:
         with:
           predicate-quantifier: 'every'
           filters: |
+            # Packaging also depends on manifests, the lockfile, and build configuration.
+            desktop_build_changes:
+              - '{apps/desktop/**,packages/app/**,packages/desktop-contract/**,.node-version,.npmrc,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,tsconfig*.json,vite.config.ts}'
+              - '!**/__tests__/**'
+              - '!**/*.spec.ts'
+              - '!**/{CHANGELOG,README}.md'
             # These source workspaces feed the shipped desktop app or npm package,
             # even when their own package names are ignored by Changesets.
             desktop_release_changes:
@@ -212,7 +219,7 @@ jobs:
     name: Quality and unit tests
     runs-on: ubuntu-24.04
     needs: changes
-    if: needs.changes.outputs.run_full_workflow == 'true'
+    if: needs.changes.outputs.run_full_workflow == 'true' || needs.changes.outputs.run_desktop_build == 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -314,7 +321,7 @@ jobs:
   desktop_build:
     name: Build macOS desktop release
     runs-on: macos-latest
-    if: needs.changes.outputs.run_full_workflow == 'true'
+    if: needs.changes.outputs.run_desktop_build == 'true'
     needs: [changes, quality]
     steps:
       - name: Checkout

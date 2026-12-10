@@ -97,19 +97,17 @@ export async function generateReleaseNotes({
   version,
 }) {
   const changelogSource = await readFile(changelogPath, 'utf8')
-  const previousTag = await findPreviousArtifactTag({ currentTag, ref, tagPattern })
-  const commitSubjects = await getCommitSubjectsSinceTag({ previousTag, ref })
-  const contributors = await getContributors({ artifactType, previousTag, ref })
-  const changelogNotes = renderReleaseNotes({ changelogSource, version })
-  const commitsByScope = renderCommitsByScopeSection(commitSubjects, artifactType)
-  const contributorsSection = renderContributorsSection(contributors)
+  const sections = [renderReleaseNotes({ changelogSource, version })]
+  if (artifactType !== 'npm') {
+    const previousTag = await findPreviousArtifactTag({ currentTag, ref, tagPattern })
+    const commitSubjects = await getCommitSubjectsSinceTag({ previousTag, ref })
+    const contributors = await getContributors({ artifactType, previousTag, ref })
+    sections.push(renderCommitsByScopeSection(commitSubjects, artifactType))
+    sections.push(renderContributorsSection(contributors))
+  }
 
   await mkdir(path.dirname(outputPath), { recursive: true })
-  await writeFile(
-    outputPath,
-    `${[changelogNotes, commitsByScope, contributorsSection].join('\n\n')}\n`,
-    'utf8',
-  )
+  await writeFile(outputPath, `${sections.join('\n\n')}\n`, 'utf8')
 }
 
 export async function getCommitSubjectsSinceTag({ previousTag, ref }) {
@@ -337,16 +335,15 @@ function parseArgs(argv) {
     }
   }
 
+  const needsGitHistory = args.artifactType !== 'npm'
   if (
     !args.changelog ||
-    !args.currentTag ||
     !args.output ||
-    !args.ref ||
-    !args.tagPattern ||
-    !args.version
+    !args.version ||
+    (needsGitHistory && (!args.currentTag || !args.ref || !args.tagPattern))
   ) {
     throw new Error(
-      'Usage: node ./scripts/generate-release-notes.mjs --changelog <path> --version <version> --current-tag <tag> --tag-pattern <pattern> --artifact-type <desktop|npm> --ref <git-ref> --output <path>',
+      'Usage: node ./scripts/generate-release-notes.mjs --changelog <path> --version <version> --artifact-type <desktop|npm> --output <path> [--current-tag <tag> --tag-pattern <pattern> --ref <git-ref> (desktop)]',
     )
   }
 

@@ -1,3 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vite-plus/test'
 
 import {
@@ -11,6 +17,31 @@ import {
   resolveGitHubUsername,
   shouldIncludeCommitSubject,
 } from './generate-release-notes.mjs'
+
+it('writes only the requested changelog section for an npm release', async ({ onTestFinished }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'markdown-studio-release-notes-'))
+  onTestFinished(() => rm(directory, { force: true, recursive: true }))
+  const changelog = join(directory, 'CHANGELOG.md')
+  const output = join(directory, 'notes.md')
+  await writeFile(
+    changelog,
+    '# markdown-studio\n\n## 0.3.0\n\n### Patch Changes\n\n- Update the launcher\n\n## 0.2.0\n\n- Older change\n',
+  )
+
+  execFileSync(process.execPath, [
+    fileURLToPath(new URL('./generate-release-notes.mjs', import.meta.url)),
+    '--artifact-type',
+    'npm',
+    '--changelog',
+    changelog,
+    '--version',
+    '0.3.0',
+    '--output',
+    output,
+  ])
+
+  expect(await readFile(output, 'utf8')).toBe('### Patch Changes\n\n- Update the launcher\n')
+})
 
 describe('extractChangelogSection', () => {
   it('returns the requested version section without the version heading', () => {
