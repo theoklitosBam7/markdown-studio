@@ -1,6 +1,8 @@
 import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 
+import type { Theme } from '@/types/editor'
+
 import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { MarkdownSourceMapEntry } from '../types'
@@ -10,6 +12,11 @@ import { renderMarkdownWithSourceMap } from './renderMarkdownWithSourceMap'
 
 export { extractHeadings } from './extractHeadings'
 export { renderMarkdownWithSourceMap }
+
+export interface RenderedDiagram {
+  source: string
+  svg: SVGSVGElement
+}
 
 export interface RenderedMarkdownDiagnostic {
   code: 'mermaid-render-failed'
@@ -139,6 +146,60 @@ export async function renderExport(
   }
 }
 
+export async function renderMermaidBlocks(
+  container: HTMLElement,
+  theme: Theme = 'light',
+  onRendered?: (diagram: RenderedDiagram) => void,
+): Promise<RenderedMarkdownDiagnostic[]> {
+  mermaid.initialize({
+    fontFamily: 'DM Sans, sans-serif',
+    securityLevel: 'strict',
+    startOnLoad: false,
+    suppressErrorRendering: true,
+    theme: theme === 'dark' ? 'dark' : 'neutral',
+  })
+
+  const diagnostics: RenderedMarkdownDiagnostic[] = []
+  const { maxTextSize } = mermaid.mermaidAPI.getConfig()
+  const diagrams = container.querySelectorAll<HTMLElement>('.mermaid')
+
+  for (const [index, diagram] of diagrams.entries()) {
+    const source = diagram.textContent ?? ''
+    const wrap = diagram.closest<HTMLElement>('.mermaid-wrap')
+    if (!wrap) continue
+
+    try {
+      const code = source.trim()
+      if (maxTextSize !== undefined && code.length > maxTextSize) {
+        throw new Error(`Diagram exceeds the limit of ${maxTextSize} characters.`)
+      }
+      const { svg } = await mermaid.render(createMermaidId(index), code)
+      const fragment = DOMPurify.sanitize(svg, {
+        ADD_TAGS: ['foreignObject'],
+        HTML_INTEGRATION_POINTS: { foreignobject: true },
+        RETURN_DOM_FRAGMENT: true,
+      })
+      const diagramSvg = fragment.firstElementChild
+      if (!(diagramSvg instanceof SVGSVGElement) || !diagramSvg.childElementCount) {
+        throw new Error('No diagram was rendered.')
+      }
+      wrap.replaceChildren(diagramSvg)
+      onRendered?.({ source, svg: diagramSvg })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      wrap.innerHTML = `<div class="mermaid-error">Mermaid error: ${escapeHtml(message)}</div>`
+      diagnostics.push({
+        code: 'mermaid-render-failed',
+        message,
+        severity: 'warning',
+        sourceId: wrap.dataset.sourceId,
+      })
+    }
+  }
+
+  return diagnostics
+}
+
 export function renderPreview(input: RenderedMarkdownPreviewInput): RenderedMarkdownPreview {
   const rendered = renderMarkdownWithSourceMap(input.content)
 
@@ -191,40 +252,6 @@ function createMermaidId(index: number): string {
   }
 
   return `markdown-export-${index}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-async function renderMermaidBlocks(container: HTMLElement): Promise<RenderedMarkdownDiagnostic[]> {
-  mermaid.initialize({
-    fontFamily: 'DM Sans, sans-serif',
-    securityLevel: 'strict',
-    startOnLoad: false,
-    theme: 'neutral',
-  })
-
-  const diagnostics: RenderedMarkdownDiagnostic[] = []
-  const diagrams = container.querySelectorAll<HTMLElement>('.mermaid')
-
-  for (const [index, diagram] of diagrams.entries()) {
-    const code = diagram.textContent?.trim() ?? ''
-    const wrap = diagram.closest<HTMLElement>('.mermaid-wrap')
-    if (!wrap) continue
-
-    try {
-      const { svg } = await mermaid.render(createMermaidId(index), code)
-      wrap.innerHTML = svg
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      wrap.innerHTML = `<div class="mermaid-error">Mermaid error: ${escapeHtml(message)}</div>`
-      diagnostics.push({
-        code: 'mermaid-render-failed',
-        message,
-        severity: 'warning',
-        sourceId: wrap.dataset.sourceId,
-      })
-    }
-  }
-
-  return diagnostics
 }
 
 function sanitizeRenderedMarkdownExportHtml(html: string): string {

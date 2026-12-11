@@ -23,6 +23,14 @@ export function restoreProperty(
   Reflect.deleteProperty(target, property)
 }
 
+export function stubShowModal(): () => void {
+  const original = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  return () => restoreProperty(HTMLDialogElement.prototype, 'showModal', original)
+}
+
 export function takeVueWarnings(): string[] {
   return vueWarnings.splice(0)
 }

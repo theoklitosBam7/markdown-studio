@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { Theme } from '@/types/editor'
 
@@ -8,7 +8,12 @@ import { isSafeExternalUrl } from '@/utils/platform'
 
 import type { MarkdownSourceMapEntry } from '../types'
 
-import { sanitizeRenderedMarkdownPreviewHtml } from '../rendered-document'
+import {
+  type RenderedDiagram,
+  renderMermaidBlocks,
+  sanitizeRenderedMarkdownPreviewHtml,
+} from '../rendered-document'
+import DiagramViewer from './DiagramViewer.vue'
 
 interface Props {
   documentPath?: null | string
@@ -25,14 +30,45 @@ const props = withDefaults(defineProps<Props>(), {
 const desktop = useDesktop()
 
 const emit = defineEmits<{
-  jumpToOffset: [offset: number]
-  renderDiagrams: [container: HTMLElement]
+  jumpToOffset: [offset: number, end?: number]
   replaceSourceRange: [start: number, end: number, replacement: string]
 }>()
 
 const previewRef = useTemplateRef<HTMLDivElement>('preview')
 const previewScrollRef = useTemplateRef<HTMLDivElement>('previewScroll')
 const renderKey = ref(0)
+const activeDiagram = shallowRef<{
+  diagram: RenderedDiagram
+  entry: MarkdownSourceMapEntry | undefined
+  trigger: HTMLButtonElement
+} | null>(null)
+
+function addDiagramControl(diagram: RenderedDiagram): void {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'expand-diagram'
+  button.textContent = 'Expand'
+  button.setAttribute('aria-label', 'Expand diagram')
+  button.setAttribute('aria-haspopup', 'dialog')
+  button.onclick = () => {
+    const id = button.parentElement?.dataset.sourceId
+    const entry = props.sourceMap.find((block) => block.id === id && block.type === 'code')
+    activeDiagram.value = { diagram, entry, trigger: button }
+  }
+  diagram.svg.before(button)
+}
+
+async function closeDiagram(jump: boolean): Promise<void> {
+  const current = activeDiagram.value
+  if (!current) return
+  activeDiagram.value = null
+  await nextTick()
+  if (jump && current.entry) {
+    emit('jumpToOffset', current.entry.start, current.entry.end)
+    return
+  }
+  current.trigger.focus()
+}
 
 const sanitizedHtml = computed(() =>
   sanitizeRenderedMarkdownPreviewHtml(
@@ -192,6 +228,7 @@ function isMatchingElement(entry: MarkdownSourceMapEntry, element: Element): boo
 }
 
 async function refreshPreview(): Promise<void> {
+  activeDiagram.value = null
   renderKey.value += 1
   await renderDiagrams()
 }
@@ -200,7 +237,7 @@ async function renderDiagrams(): Promise<void> {
   await nextTick()
   hydrateSourceAnchors()
   if (previewRef.value) {
-    emit('renderDiagrams', previewRef.value)
+    await renderMermaidBlocks(previewRef.value, props.theme, addDiagramControl)
   }
 }
 
@@ -273,6 +310,13 @@ defineExpose({ scrollToSourceOffset })
         v-html="sanitizedHtml"
       ></div>
     </div>
+    <DiagramViewer
+      v-if="activeDiagram"
+      :diagram="activeDiagram.diagram"
+      :can-jump="!!activeDiagram.entry"
+      @close="closeDiagram(false)"
+      @jump="closeDiagram(true)"
+    />
   </div>
 </template>
 
@@ -323,6 +367,28 @@ defineExpose({ scrollToSourceOffset })
 
 .rendered-md {
   min-height: 100%;
+}
+
+.rendered-md :deep(.mermaid-wrap:has(.expand-diagram)) {
+  position: relative;
+  padding-top: 42px;
+}
+
+.rendered-md :deep(.expand-diagram) {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-ui-caption);
+  cursor: pointer;
+}
+
+.rendered-md :deep(.expand-diagram:hover) {
+  border-color: var(--accent);
 }
 
 .rendered-md :deep(input[type='checkbox']) {

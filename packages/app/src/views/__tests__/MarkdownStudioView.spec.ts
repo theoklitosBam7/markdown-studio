@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -7,7 +8,12 @@ import type { AppWindow } from '@/browser-window'
 import { resetPwaStateForTests } from '@/composables/usePwa'
 import { resetBrowserDocumentSessionForTests } from '@/features/markdown/composables/useDocumentActions'
 import { generateTableTemplate } from '@/features/markdown/utils/tableTemplate'
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import {
+  restoreProperty,
+  stubShowModal,
+  trackMountedWrapper,
+  unmountTrackedWrappers,
+} from '@/__tests__/testEnvironment'
 
 import MarkdownStudioView from '../MarkdownStudioView.vue'
 
@@ -171,6 +177,58 @@ describe('MarkdownStudioView', () => {
     window.sessionStorage.clear()
     vi.restoreAllMocks()
   })
+
+  it.each(['web', 'desktop'])(
+    'inspects the second diagram and selects its source on %s',
+    async (runtime) => {
+      if (runtime === 'desktop')
+        appWindow.desktop = createDesktopApi({}) as unknown as AppWindow['desktop']
+      const restoreShowModal = stubShowModal()
+      const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+      vi.spyOn(mermaid, 'render').mockImplementation(async (_, source) => ({
+        diagramType: 'flowchart',
+        svg: `<svg viewBox="0 0 120 60"><text>${source.includes('Second') ? 'Second' : 'First'}</text></svg>`,
+      }))
+      try {
+        const { wrapper } = await mountMarkdownStudioView()
+        const textarea = wrapper.get<HTMLTextAreaElement>('textarea')
+        const second = '```mermaid\ngraph LR; Second-->B\n```'
+        const content = `\`\`\`mermaid\ngraph TD; First-->A\n\`\`\`\n\n${second}`
+        await textarea.setValue(content)
+        await flushPromises()
+        const trigger = wrapper.findAll('[aria-label="Expand diagram"]')[1]!
+        await trigger.trigger('click')
+        const viewer = wrapper.get('dialog[open]')
+        await viewer.trigger('keydown', { key: 'Escape' })
+        expect(document.activeElement).toBe(trigger.element)
+        await trigger.trigger('click')
+        const dialog = wrapper.get('dialog[open]')
+        await dialog.get('[aria-label="Zoom in"]').trigger('click')
+        expect(dialog.text()).toContain('125%')
+        await dialog.trigger('keydown', { key: 'ArrowRight' })
+        expect(dialog.get('img').attributes('style')).toContain('translate(40px, 0px)')
+        await dialog.get('[aria-label="Fit to viewport"]').trigger('click')
+        expect(dialog.get('img').attributes('style')).toContain('translate(0px, 0px)')
+        expect(dialog.text()).toContain('100%')
+        await dialog.get('[aria-label="Copy source"]').trigger('click')
+        expect(writeText).toHaveBeenCalledWith('graph LR; Second-->B')
+        const link = dialog.get<HTMLAnchorElement>('a[download="diagram.svg"]')
+        expect(decodeURIComponent(link.element.href)).toContain('<text>Second</text>')
+        await dialog.get('[aria-label="Jump to source"]').trigger('click')
+        await flushPromises()
+        expect(document.activeElement).toBe(textarea.element)
+        expect(textarea.element.value).toBe(content)
+        expect(content.slice(textarea.element.selectionStart, textarea.element.selectionEnd)).toBe(
+          second,
+        )
+      } finally {
+        restoreShowModal()
+        restoreProperty(navigator, 'clipboard', clipboard)
+      }
+    },
+  )
 
   it('updates the matching Markdown task when its Live Preview checkbox is clicked', async () => {
     const { wrapper } = await mountMarkdownStudioView()
