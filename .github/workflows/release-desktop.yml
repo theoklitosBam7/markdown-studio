@@ -8,11 +8,6 @@ on:
         required: true
         default: false
         type: boolean
-      ref:
-        description: Git ref to release from
-        required: true
-        default: main
-        type: string
 
 permissions: {}
 
@@ -21,18 +16,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish desktop release
+  build:
+    name: Build desktop artifacts
     runs-on: macos-latest
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.release_meta.outputs.version }}
+      tag: ${{ steps.release_meta.outputs.tag }}
+      sha: ${{ steps.release_meta.outputs.sha }}
+      is_prerelease: ${{ steps.release_meta.outputs.is_prerelease }}
+      make_latest: ${{ steps.release_meta.outputs.make_latest }}
     steps:
+      - name: Require main
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Publish runs must use the main branch." >&2
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
+
+      - name: Verify checked-out commit
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPECTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          if [[ "$actual_sha" != "$EXPECTED_SHA" ]]; then
+            echo "Checked out $actual_sha instead of $EXPECTED_SHA." >&2
+            exit 1
+          fi
+
+          if [[ "$DRY_RUN" == "false" ]]; then
+            git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+            if ! git rev-parse --verify --quiet origin/main >/dev/null; then
+              echo "The main branch is not available in the checkout." >&2
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$actual_sha" origin/main; then
+              echo "Commit $actual_sha is not on main." >&2
+              exit 1
+            fi
+          fi
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
@@ -65,6 +100,33 @@ jobs:
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build desktop artifacts
+        run: vpr dist:mac
+
+      - name: Validate desktop installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmg_files=(apps/desktop/release/*.dmg)
+          zip_files=(apps/desktop/release/*.zip)
+
+          if (( ${#dmg_files[@]} == 0 )); then
+            echo "No DMG installer found in apps/desktop/release/." >&2
+            exit 1
+          fi
+          if (( ${#zip_files[@]} == 0 )); then
+            echo "No ZIP installer found in apps/desktop/release/." >&2
+            exit 1
+          fi
+
+          for installer in "${dmg_files[@]}" "${zip_files[@]}"; do
+            if [[ ! -s "$installer" ]]; then
+              echo "Installer is empty: $installer" >&2
+              exit 1
+            fi
+          done
+
       - name: Generate release notes
         run: >
           node ./scripts/generate-release-notes.mjs
@@ -74,14 +136,79 @@ jobs:
           --tag-pattern "desktop-v*"
           --artifact-type desktop
           --version "${{ steps.release_meta.outputs.version }}"
-          --output "${{ runner.temp }}/desktop-release-notes.md"
+          --output "apps/desktop/release/desktop-release-notes.md"
 
-      - name: Build desktop artifacts
-        run: vpr dist:mac
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-release
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/desktop-release-notes.md
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Report dry run result
+        if: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          echo "Dry run completed for desktop version ${{ steps.release_meta.outputs.version }}."
+          echo "Checked the DMG and ZIP installers."
+          echo "Skipped creating tag ${{ steps.release_meta.outputs.tag }}, publishing the GitHub release, and updating the Homebrew cask."
+
+  publish:
+    name: Publish desktop release
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    environment: desktop
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Download desktop artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: desktop-release
+          path: ${{ runner.temp }}/desktop-release
+
+      - name: Resolve release files
+        id: release_files
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="$(find "$RUNNER_TEMP/desktop-release" -type f -name 'desktop-release-notes.md' -print -quit)"
+
+          if [[ -z "$notes" ]]; then
+            echo "The release artifact is missing release notes." >&2
+            exit 1
+          fi
+
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+
+      - name: Require an unpublished release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" --jq '.draft' 2>/dev/null)" || draft=""
+
+          if [[ "$draft" == "false" ]]; then
+            echo "Release $RELEASE_TAG is already published." >&2
+            echo "Run update-homebrew-tap.yml to finish a failed Homebrew update." >&2
+            exit 1
+          fi
 
       - name: Create release app token
         id: release-app-token
-        if: ${{ !inputs.dry_run }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
@@ -89,11 +216,10 @@ jobs:
           permission-contents: write
 
       - name: Ensure release tag exists
-        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ steps.release-app-token.outputs.token }}
-          RELEASE_SHA: ${{ steps.release_meta.outputs.sha }}
-          RELEASE_TAG: ${{ steps.release_meta.outputs.tag }}
+          RELEASE_SHA: ${{ needs.build.outputs.sha }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
@@ -110,33 +236,42 @@ jobs:
               -f sha="$RELEASE_SHA" >/dev/null
           fi
 
-      - name: Publish GitHub release
-        if: ${{ !inputs.dry_run }}
+      - name: Create draft GitHub release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          tag_name: ${{ steps.release_meta.outputs.tag }}
-          target_commitish: ${{ steps.release_meta.outputs.sha }}
-          name: Markdown Studio Desktop v${{ steps.release_meta.outputs.version }}
-          body_path: ${{ runner.temp }}/desktop-release-notes.md
-          prerelease: ${{ steps.release_meta.outputs.is_prerelease }}
-          make_latest: ${{ steps.release_meta.outputs.make_latest }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          target_commitish: ${{ needs.build.outputs.sha }}
+          name: Markdown Studio Desktop v${{ needs.build.outputs.version }}
+          body_path: ${{ steps.release_files.outputs.notes }}
+          prerelease: ${{ needs.build.outputs.is_prerelease }}
+          draft: true
+          working_directory: ${{ runner.temp }}/desktop-release
           files: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.zip
+            **/*.dmg
+            **/*.zip
           fail_on_unmatched_files: true
 
-      - name: Report dry run result
-        if: ${{ inputs.dry_run }}
+      - name: Publish GitHub release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE: ${{ needs.build.outputs.is_prerelease }}
+          MAKE_LATEST: ${{ needs.build.outputs.make_latest }}
         shell: bash
         run: |
-          echo "Dry run completed for desktop version ${{ steps.release_meta.outputs.version }}."
-          echo "Skipped creating tag ${{ steps.release_meta.outputs.tag }} and skipped publishing the GitHub release."
+          gh release edit "$RELEASE_TAG" \
+            --draft=false \
+            --prerelease="$PRERELEASE" \
+            --latest="$MAKE_LATEST"
 
       - name: Update Homebrew tap
-        if: ${{ !inputs.dry_run }}
+        if: ${{ needs.build.outputs.is_prerelease == 'false' }}
         continue-on-error: true
         env:
           TAP_TOKEN: ${{ secrets.TAP_REPO_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DMG_DIR: ${{ runner.temp }}/desktop-release
         shell: bash
         run: |
           echo "::warning::Homebrew tap updates are best-effort and will not fail the desktop release."
@@ -147,38 +282,4 @@ jobs:
             exit 0
           fi
 
-          git clone --depth 1 https://github.com/theoklitosBam7/homebrew-tap.git /tmp/homebrew-tap
-
-          DMG_FILE=$(find apps/desktop/release -maxdepth 1 -type f -name '*arm64*.dmg' | sort | head -n 1)
-          if [[ -z "$DMG_FILE" ]]; then
-            DMG_FILE=$(find apps/desktop/release -maxdepth 1 -type f -name '*.dmg' | sort | head -n 1)
-          fi
-          # electron-builder may produce filenames with spaces locally,
-          # but GitHub Releases renames spaces to dots in asset names.
-          # We compute sha256 from the local file regardless — the content is identical.
-          if [[ -z "$DMG_FILE" ]]; then
-            echo "No DMG file found in apps/desktop/release/"
-            exit 1
-          fi
-
-          SHA256=$(shasum -a 256 "$DMG_FILE" | awk '{print $1}')
-          VERSION="${{ steps.release_meta.outputs.version }}"
-          CASK_FILE="/tmp/homebrew-tap/Casks/markdown-studio.rb"
-
-          if [[ ! -f "$CASK_FILE" ]]; then
-            echo "Cask file not found at $CASK_FILE"
-            exit 1
-          fi
-
-          # Update version and sha256 in the cask file
-          sed -i '' "s/^  version \".*\"/  version \"${VERSION}\"/" "$CASK_FILE"
-          sed -i '' "s/^  sha256 \".*\"/  sha256 \"${SHA256}\"/" "$CASK_FILE"
-
-          cd /tmp/homebrew-tap
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet && echo "No changes to commit" && exit 0
-          git commit -m "Update markdown-studio to ${VERSION}"
-          git remote set-url origin "https://x-access-token:${TAP_TOKEN}@github.com/theoklitosBam7/homebrew-tap.git"
-          git push origin HEAD:main
+          bash .github/scripts/update-homebrew-tap.sh "$DMG_DIR" "$VERSION"
