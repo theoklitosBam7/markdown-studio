@@ -169,7 +169,8 @@ watch(
       insertText: (text) => editorPane.insertText(text),
       replaceAllContent: (content) => editorPane.replaceAllContent(content),
       replaceRange: (start, end, replacement) => editorPane.replaceRange(start, end, replacement),
-      setSelectionRange: (start, end) => editorPane.setSelectionRange(start, end),
+      setSelectionRange: (start, end, shouldFocus) =>
+        editorPane.setSelectionRange(start, end, shouldFocus),
     })
   },
   { immediate: true },
@@ -421,7 +422,6 @@ function handleTableInsertionConfirm(): void {
                 :source-navigation-enabled="!isMobile && viewMode === 'split'"
                 :theme="theme"
                 @jump-to-offset="workspace.preview.jumpToOffset"
-                @render-diagrams="workspace.preview.renderDiagrams"
                 @replace-source-range="handleReplaceSourceRange"
               />
             </template>

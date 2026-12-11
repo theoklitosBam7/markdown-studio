@@ -57,7 +57,6 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     copyContent,
     isCopied,
     renderedHtml,
-    renderMermaidDiagrams,
     setTheme,
     setViewMode,
     sourceMap,
@@ -502,7 +501,15 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     })
   }
 
-  async function jumpToOffset(offset: number): Promise<void> {
+  async function jumpToOffset(offset: number, end?: number): Promise<void> {
+    if (end !== undefined) {
+      if (viewMode.value === 'preview') {
+        setViewMode('editor')
+        await nextTick()
+      }
+      await editorPane.value?.setSelectionRange(offset, end, true)
+      return
+    }
     if (isMobile.value || viewMode.value !== 'split') return
 
     await editorPane.value?.focusAtOffset(offset)
@@ -728,14 +735,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       navigate: navigateFromOutline,
       toggle: toggleOutline,
     },
-    preview: {
-      async jumpToOffset(offset: number): Promise<void> {
-        await jumpToOffset(offset)
-      },
-      async renderDiagrams(container: HTMLElement): Promise<void> {
-        await renderMermaidDiagrams(container)
-      },
-    },
+    preview: { jumpToOffset },
     state: {
       activeOutlineHeadingId,
       availableModes,

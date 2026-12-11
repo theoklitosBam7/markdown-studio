@@ -1,46 +1,63 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 
 import type { AppWindow } from '../../../../browser-window'
+
+import {
+  stubShowModal,
+  trackMountedWrapper,
+  unmountTrackedWrappers,
+} from '@/__tests__/testEnvironment'
 
 import PreviewPane from '../PreviewPane.vue'
 
 describe('PreviewPane', () => {
   const appWindow = window as AppWindow
   const originalDesktop = appWindow.desktop
+  let restoreShowModal: () => void
 
   beforeEach(() => {
+    restoreShowModal = stubShowModal()
     appWindow.desktop = undefined
   })
 
   afterEach(() => {
+    unmountTrackedWrappers()
+    restoreShowModal()
+    vi.restoreAllMocks()
     appWindow.desktop = originalDesktop
   })
 
-  it('rerenders mermaid diagrams when the theme changes', async () => {
-    const wrapper = mount(PreviewPane, {
-      props: {
-        html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
-        sourceMap: [],
-        theme: 'light',
-        wordCount: 1,
-      },
-    })
-
-    await nextTick()
-    await nextTick()
-
-    expect(wrapper.emitted('renderDiagrams')).toHaveLength(1)
-    const initialPreview = wrapper.find('.rendered-md').element
+  it('opens only rendered diagrams, returns focus on Escape and refreshes on theme change', async () => {
+    vi.spyOn(mermaid, 'render')
+      .mockResolvedValueOnce({
+        diagramType: 'flowchart',
+        svg: '<svg viewBox="0 0 120 60"><text>First</text></svg>',
+      })
+      .mockRejectedValue(new Error('Broken diagram'))
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+          sourceMap: [],
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+    const trigger = wrapper.get('button[aria-label="Expand diagram"]')
+    await trigger.trigger('click')
+    await wrapper.get('dialog[open]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('dialog').exists()).toBe(false)
+    expect(document.activeElement).toBe(trigger.element)
 
     await wrapper.setProps({ theme: 'dark' })
-    await nextTick()
-    await nextTick()
-
-    expect(wrapper.emitted('renderDiagrams')).toHaveLength(2)
-    expect(wrapper.find('.rendered-md').element).not.toBe(initialPreview)
-    expect(wrapper.find('.mermaid').exists()).toBe(true)
+    await flushPromises()
+    expect(wrapper.get('.mermaid-error').text()).toContain('Broken diagram')
+    expect(wrapper.find('[aria-label="Expand diagram"]').exists()).toBe(false)
   })
 
   it('marks source-backed preview elements as jump targets', async () => {
