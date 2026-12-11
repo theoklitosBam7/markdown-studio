@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-dmg_file="${1:?}"
+dmg_dir="${1:?}"
 version="${2:?}"
 
 if [[ -z "${TAP_TOKEN:-}" ]]; then
@@ -11,8 +11,23 @@ if [[ -z "${TAP_TOKEN:-}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$dmg_file" ]]; then
-  echo "No DMG installer found at $dmg_file" >&2
+if [[ ! -d "$dmg_dir" ]]; then
+  echo "No DMG directory found at $dmg_dir" >&2
+  exit 1
+fi
+
+expected_asset="Markdown.Studio-${version}-arm64.dmg"
+dmg_file=""
+while IFS= read -r -d '' candidate; do
+  candidate_name="${candidate##*/}"
+  if [[ "${candidate_name// /.}" == "$expected_asset" ]]; then
+    dmg_file="$candidate"
+    break
+  fi
+done < <(find "$dmg_dir" -type f -name '*.dmg' -print0)
+
+if [[ -z "$dmg_file" ]]; then
+  echo "No $expected_asset installer found in $dmg_dir" >&2
   exit 1
 fi
 

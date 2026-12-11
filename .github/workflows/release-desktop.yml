@@ -166,6 +166,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
       - name: Download desktop artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -178,18 +184,13 @@ jobs:
         run: |
           set -euo pipefail
           notes="$(find "$RUNNER_TEMP/desktop-release" -type f -name 'desktop-release-notes.md' -print -quit)"
-          dmg="$(find "$RUNNER_TEMP/desktop-release" -type f -name '*arm64*.dmg' | sort | head -n 1)"
-          if [[ -z "$dmg" ]]; then
-            dmg="$(find "$RUNNER_TEMP/desktop-release" -type f -name '*.dmg' | sort | head -n 1)"
-          fi
 
-          if [[ -z "$notes" || -z "$dmg" ]]; then
-            echo "The release artifact is missing release notes or a DMG installer." >&2
+          if [[ -z "$notes" ]]; then
+            echo "The release artifact is missing release notes." >&2
             exit 1
           fi
 
           echo "notes=$notes" >> "$GITHUB_OUTPUT"
-          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
 
       - name: Require an unpublished release
         env:
@@ -270,7 +271,7 @@ jobs:
         env:
           TAP_TOKEN: ${{ secrets.TAP_REPO_TOKEN }}
           VERSION: ${{ needs.build.outputs.version }}
-          DMG_FILE: ${{ steps.release_files.outputs.dmg }}
+          DMG_DIR: ${{ runner.temp }}/desktop-release
         shell: bash
         run: |
           echo "::warning::Homebrew tap updates are best-effort and will not fail the desktop release."
@@ -281,4 +282,4 @@ jobs:
             exit 0
           fi
 
-          bash .github/scripts/update-homebrew-tap.sh "$DMG_FILE" "$VERSION"
+          bash .github/scripts/update-homebrew-tap.sh "$DMG_DIR" "$VERSION"

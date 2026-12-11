@@ -460,7 +460,7 @@ If the version is already public, complete the missing GitHub steps for the orig
 
 If the GitHub Release succeeded and the Homebrew tap update failed, use the existing published DMG. Do not rerun `release-desktop.yml`, since a published release is immutable and already has its assets.
 
-Run `update-homebrew-tap.yml` from `main` with `version` set to the published desktop version. Leave `tag` empty to use `desktop-v<version>`. The workflow downloads the DMG from that release and updates the cask with its version and checksum. Only stable releases update the cask.
+Run `update-homebrew-tap.yml` from `main` with `version` set to the published desktop version. The workflow derives the release tag, downloads the arm64 DMG that the cask serves, and updates the cask with its version and checksum. Only stable releases update the cask.
 
 Scope changesets by user-visible impact:
 
