@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import {
-  Copy,
-  Download,
-  Fullscreen,
-  Maximize,
-  Minus,
-  Plus,
-  RotateCcw,
-  SquareCode,
-  X,
-} from '@lucide/vue'
+import { Copy, Download, Fullscreen, Maximize, Minus, Plus, SquareCode, X } from '@lucide/vue'
 import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 
 import type { RenderedDiagram } from '../rendered-document'
@@ -162,9 +152,6 @@ async function toggleFullscreen(): Promise<void> {
             @click="fit"
           >
             <Maximize :size="16" />Fit
-          </button>
-          <button type="button" aria-label="Reset view" title="Reset view" @click="fit">
-            <RotateCcw :size="16" />
           </button>
         </div>
         <div class="controls">

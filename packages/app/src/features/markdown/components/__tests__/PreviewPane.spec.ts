@@ -6,6 +6,8 @@ import { nextTick } from 'vue'
 import type { AppWindow } from '../../../../browser-window'
 
 import {
+  dispatchPointer,
+  restoreProperty,
   stubShowModal,
   trackMountedWrapper,
   unmountTrackedWrappers,
@@ -58,6 +60,111 @@ describe('PreviewPane', () => {
     await flushPromises()
     expect(wrapper.get('.mermaid-error').text()).toContain('Broken diagram')
     expect(wrapper.find('[aria-label="Expand diagram"]').exists()).toBe(false)
+  })
+
+  it('pans the diagram with the pointer until capture is lost', async () => {
+    vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg viewBox="0 0 120 60"><text>Pan</text></svg>',
+    })
+    const setPointerCapture = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'setPointerCapture',
+    )
+    Element.prototype.setPointerCapture = vi.fn()
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          attachTo: document.body,
+          props: {
+            html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+            sourceMap: [],
+            theme: 'light',
+          },
+        }),
+      )
+      await flushPromises()
+      await wrapper.get('button[aria-label="Expand diagram"]').trigger('click')
+      const viewport = wrapper.get('dialog[open] .viewport').element
+      const imageStyle = (): string | undefined =>
+        wrapper.get('dialog[open] img').attributes('style')
+
+      dispatchPointer(viewport, 'pointerdown', { clientX: 100, clientY: 100, pointerId: 3 })
+      dispatchPointer(viewport, 'pointermove', { clientX: 140, clientY: 130, pointerId: 3 })
+      await nextTick()
+      expect(imageStyle()).toContain('translate(40px, 30px)')
+
+      dispatchPointer(viewport, 'lostpointercapture', { clientX: 140, clientY: 130, pointerId: 3 })
+      dispatchPointer(viewport, 'pointermove', { clientX: 220, clientY: 220, pointerId: 3 })
+      await nextTick()
+      expect(imageStyle()).toContain('translate(40px, 30px)')
+    } finally {
+      restoreProperty(Element.prototype, 'setPointerCapture', setPointerCapture)
+    }
+  })
+
+  it('reflects the fullscreen state the browser reports', async () => {
+    vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg viewBox="0 0 120 60"><text>Full</text></svg>',
+    })
+    const originals = {
+      exitFullscreen: Object.getOwnPropertyDescriptor(document, 'exitFullscreen'),
+      fullscreenElement: Object.getOwnPropertyDescriptor(document, 'fullscreenElement'),
+      fullscreenEnabled: Object.getOwnPropertyDescriptor(document, 'fullscreenEnabled'),
+    }
+    let fullscreenElement: Element | null = null
+    Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true })
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fullscreenElement,
+    })
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: () => {
+        const element = fullscreenElement
+        fullscreenElement = null
+        element?.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+        return Promise.resolve()
+      },
+    })
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          attachTo: document.body,
+          props: {
+            html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+            sourceMap: [],
+            theme: 'light',
+          },
+        }),
+      )
+      await flushPromises()
+      await wrapper.get('button[aria-label="Expand diagram"]').trigger('click')
+
+      // jsdom has no Fullscreen API, so the panel reports its own fullscreen change.
+      const panel = wrapper.get('dialog[open] .panel').element
+      Object.defineProperty(panel, 'requestFullscreen', {
+        configurable: true,
+        value: () => {
+          fullscreenElement = panel
+          panel.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+          return Promise.resolve()
+        },
+      })
+
+      await wrapper.get('dialog[open] button[aria-label="Enter fullscreen"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('dialog[open] button[aria-label="Exit fullscreen"]').exists()).toBe(true)
+
+      await wrapper.get('dialog[open] button[aria-label="Exit fullscreen"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('dialog[open] button[aria-label="Enter fullscreen"]').exists()).toBe(true)
+    } finally {
+      restoreProperty(document, 'exitFullscreen', originals.exitFullscreen)
+      restoreProperty(document, 'fullscreenElement', originals.fullscreenElement)
+      restoreProperty(document, 'fullscreenEnabled', originals.fullscreenEnabled)
+    }
   })
 
   it('marks source-backed preview elements as jump targets', async () => {
