@@ -13,7 +13,10 @@ import {
   unmountTrackedWrappers,
 } from '@/__tests__/testEnvironment'
 
+import { resetDiagramCacheForTests } from '../../rendered-document'
 import PreviewPane from '../PreviewPane.vue'
+
+afterEach(resetDiagramCacheForTests)
 
 describe('PreviewPane', () => {
   const appWindow = window as AppWindow
@@ -33,7 +36,8 @@ describe('PreviewPane', () => {
   })
 
   it('opens only rendered diagrams, returns focus on Escape and refreshes on theme change', async () => {
-    vi.spyOn(mermaid, 'render')
+    const render = vi
+      .spyOn(mermaid, 'render')
       .mockResolvedValueOnce({
         diagramType: 'flowchart',
         svg: '<svg viewBox="0 0 120 60"><text>First</text></svg>',
@@ -43,13 +47,16 @@ describe('PreviewPane', () => {
       mount(PreviewPane, {
         attachTo: document.body,
         props: {
-          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Viewer-->Cache;</div></div>',
           sourceMap: [],
           theme: 'light',
         },
       }),
     )
     await flushPromises()
+    await wrapper.setProps({ html: `<p>New prose</p>${wrapper.props('html')}` })
+    await flushPromises()
+    expect(render).toHaveBeenCalledOnce()
     const trigger = wrapper.get('button[aria-label="Expand diagram"]')
     await trigger.trigger('click')
     await wrapper.get('dialog[open]').trigger('keydown', { key: 'Escape' })

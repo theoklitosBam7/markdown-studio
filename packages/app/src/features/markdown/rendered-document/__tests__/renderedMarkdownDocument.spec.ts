@@ -1,9 +1,131 @@
 import mermaid from 'mermaid'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { buildExportHtml, renderExport, renderMermaidBlocks, renderPreview } from '..'
+import {
+  buildExportHtml,
+  renderExport,
+  renderMermaidBlocks,
+  renderPreview,
+  resetDiagramCacheForTests,
+} from '..'
+
+afterEach(resetDiagramCacheForTests)
 
 describe('Rendered Markdown Document', () => {
+  it('retries failed diagrams without rendering successful neighbors again', async () => {
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockRejectedValueOnce(new Error('Temporary failure'))
+      .mockResolvedValue({ diagramType: 'flowchart', svg: '<svg><text>OK</text></svg>' })
+    const container = document.createElement('div')
+    const content = '```mermaid\ngraph LR; Retry-->A\n```\n\n```mermaid\ngraph LR; Keep-->B\n```'
+    try {
+      container.innerHTML = renderPreview({ content }).bodyHtml
+      expect(await renderMermaidBlocks(container)).toHaveLength(1)
+      container.innerHTML = renderPreview({ content }).bodyHtml
+      expect(await renderMermaidBlocks(container)).toEqual([])
+      expect(container.querySelectorAll('svg')).toHaveLength(2)
+      container.innerHTML = renderPreview({ content: content.replace('Retry', 'Changed') }).bodyHtml
+      await renderMermaidBlocks(container)
+      expect(render.mock.calls.map(([, code]) => code)).toEqual([
+        'graph LR; Retry-->A',
+        'graph LR; Keep-->B',
+        'graph LR; Retry-->A',
+        'graph LR; Changed-->A',
+      ])
+    } finally {
+      render.mockRestore()
+    }
+  })
+
+  it('evicts the least recently used diagram after 32 entries', async () => {
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg><text>OK</text></svg>',
+    })
+    try {
+      const container = document.createElement('div')
+      for (const index of [...Array.from({ length: 32 }, (_, i) => i), 0, 32, 0, 1]) {
+        container.innerHTML = `<div class="mermaid-wrap"><div class="mermaid">graph TD; Entry${index}-->B</div></div>`
+        await renderMermaidBlocks(container)
+      }
+      expect(render).toHaveBeenCalledTimes(34)
+      expect(render.mock.calls.at(-1)?.[1]).toBe('graph TD; Entry1-->B')
+    } finally {
+      render.mockRestore()
+    }
+  })
+
+  it('shares concurrent work and only publishes the latest request', async () => {
+    const container = document.createElement('div')
+    container.innerHTML = renderPreview({
+      content: '```mermaid\ngraph TD; Pending-->Done\n```',
+    }).bodyHtml
+    const stale = vi.fn()
+    const current = vi.fn()
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg><text>Done</text></svg>',
+    })
+    try {
+      await Promise.all([
+        renderMermaidBlocks(container, 'light', stale),
+        renderMermaidBlocks(container, 'light', current),
+      ])
+      expect(stale).not.toHaveBeenCalled()
+      expect(current).toHaveBeenCalledOnce()
+      expect(render).toHaveBeenCalledOnce()
+    } finally {
+      render.mockRestore()
+    }
+  })
+
+  it('keeps repeated export diagrams self-contained', async () => {
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg id="chart"><style>#chart .edge{fill:#fff}</style><marker id="arrow"/><path marker-end="url(#arrow)"/></svg>',
+    })
+    try {
+      const block = '```mermaid\ngraph LR; Start-->End\n```'
+      const container = document.createElement('div')
+      container.innerHTML = (
+        await renderExport({ content: `${block}\n\n${block}`, title: 'Test' })
+      ).bodyHtml
+      const diagrams = container.querySelectorAll('svg')
+      expect(diagrams).toHaveLength(2)
+      expect(new Set(Array.from(container.querySelectorAll('[id]'), (el) => el.id)).size).toBe(4)
+      for (const svg of diagrams) {
+        expect(svg.querySelector('style')?.textContent).toBe(`#${svg.id} .edge{fill:#fff}`)
+        expect(svg.querySelector('path')?.getAttribute('marker-end')).toBe(
+          `url(#${svg.querySelector('marker')?.id})`,
+        )
+      }
+      expect(container.querySelector('button')).toBeNull()
+      expect(render).toHaveBeenCalledTimes(1)
+    } finally {
+      render.mockRestore()
+    }
+  })
+
+  it('reuses unchanged diagrams after a prose edit', async () => {
+    const container = document.createElement('div')
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg><text>Cached</text></svg>',
+    })
+    try {
+      for (const title of ['Before', 'After']) {
+        const content = `# ${title}\n\n\`\`\`mermaid\ngraph LR; Cached-->Result\n\`\`\``
+        container.innerHTML = renderPreview({ content }).bodyHtml
+        await renderMermaidBlocks(container)
+        expect(container.querySelector('svg')?.textContent).toBe('Cached')
+      }
+      expect(render).toHaveBeenCalledTimes(1)
+    } finally {
+      render.mockRestore()
+    }
+  })
+
   it('reports oversized diagrams instead of offering the Mermaid error graphic', async () => {
     const container = document.createElement('div')
     const source = 'graph LR; A-->B'.padEnd(50_001, 'x')
