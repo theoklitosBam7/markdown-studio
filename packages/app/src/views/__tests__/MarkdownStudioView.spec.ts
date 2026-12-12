@@ -7,6 +7,7 @@ import type { AppWindow } from '@/browser-window'
 
 import { resetPwaStateForTests } from '@/composables/usePwa'
 import { resetBrowserDocumentSessionForTests } from '@/features/markdown/composables/useDocumentActions'
+import { resetDiagramCacheForTests } from '@/features/markdown/rendered-document'
 import { generateTableTemplate } from '@/features/markdown/utils/tableTemplate'
 import {
   restoreProperty,
@@ -16,6 +17,8 @@ import {
 } from '@/__tests__/testEnvironment'
 
 import MarkdownStudioView from '../MarkdownStudioView.vue'
+
+afterEach(resetDiagramCacheForTests)
 
 function createDesktopApi(folderApi: Record<string, unknown>) {
   return {

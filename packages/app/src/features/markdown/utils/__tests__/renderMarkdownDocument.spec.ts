@@ -1,11 +1,14 @@
 import mermaid from 'mermaid'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { resetDiagramCacheForTests } from '../../rendered-document'
 import {
   buildMarkdownDocumentHtml,
   getSuggestedExportFileName,
   renderMarkdownDocument,
 } from '../renderMarkdownDocument'
+
+afterEach(resetDiagramCacheForTests)
 
 describe('renderMarkdownDocument', () => {
   it('renders a standalone markdown body without editor source markers', async () => {
