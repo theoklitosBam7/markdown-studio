@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import mermaid from 'mermaid'
+import mermaid, { type MermaidConfig } from 'mermaid'
 
 import type { Theme } from '@/types/editor'
 
@@ -148,7 +148,7 @@ export async function renderExport(
 
 const diagramCache = new Map<string, Promise<SVGSVGElement>>()
 const maxCachedDiagrams = 32
-const latestRender = new WeakMap<HTMLElement, symbol>()
+const latestRequest = new WeakMap<HTMLElement, symbol>()
 let renderQueue = Promise.resolve()
 
 export async function renderMermaidBlocks(
@@ -157,12 +157,14 @@ export async function renderMermaidBlocks(
   onRendered?: (diagram: RenderedDiagram) => void,
 ): Promise<RenderedMarkdownDiagnostic[]> {
   const request = Symbol()
-  latestRender.set(container, request)
+  latestRequest.set(container, request)
   const wasConnected = container.isConnected
   const isCurrent = () =>
-    latestRender.get(container) === request && (!wasConnected || container.isConnected)
+    latestRequest.get(container) === request && (!wasConnected || container.isConnected)
   const diagnostics: RenderedMarkdownDiagnostic[] = []
   const diagrams = container.querySelectorAll<HTMLElement>('.mermaid')
+  // Earlier misses can evict templates needed later in this same pass.
+  const retained = new Map(diagramCache)
 
   for (const [index, diagram] of diagrams.entries()) {
     const source = diagram.textContent ?? ''
@@ -170,7 +172,7 @@ export async function renderMermaidBlocks(
     if (!wrap) continue
 
     try {
-      const template = await diagramTemplate(source.trim(), theme, index)
+      const template = await diagramTemplate(source.trim(), theme, index, retained)
       if (!isCurrent()) break
       const diagramSvg = document.importNode(template, true)
       namespaceDiagram(diagramSvg, createMermaidId(index))
@@ -250,7 +252,12 @@ function createMermaidId(index: number): string {
   return `markdown-export-${index}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-function diagramTemplate(code: string, theme: Theme, index: number): Promise<SVGSVGElement> {
+function diagramTemplate(
+  code: string,
+  theme: Theme,
+  index: number,
+  retained: ReadonlyMap<string, Promise<SVGSVGElement>>,
+): Promise<SVGSVGElement> {
   const config = {
     fontFamily: 'DM Sans, sans-serif',
     securityLevel: 'strict',
@@ -265,26 +272,11 @@ function diagramTemplate(code: string, theme: Theme, index: number): Promise<SVG
     diagramCache.set(key, cached)
     return cached
   }
+  const evicted = retained.get(key)
+  if (evicted) return evicted
 
   // Mermaid shares its configuration across all previews and exports.
-  const pending = renderQueue.then(async () => {
-    mermaid.initialize(config)
-    const { maxTextSize } = mermaid.mermaidAPI.getConfig()
-    if (maxTextSize !== undefined && code.length > maxTextSize) {
-      throw new Error(`Diagram exceeds the limit of ${maxTextSize} characters.`)
-    }
-    const { svg } = await mermaid.render(createMermaidId(index), code)
-    const fragment = DOMPurify.sanitize(svg, {
-      ADD_TAGS: ['foreignObject'],
-      HTML_INTEGRATION_POINTS: { foreignobject: true },
-      RETURN_DOM_FRAGMENT: true,
-    })
-    const template = fragment.firstElementChild
-    if (!(template instanceof SVGSVGElement) || !template.childElementCount) {
-      throw new Error('No diagram was rendered.')
-    }
-    return template
-  })
+  const pending = renderQueue.then(() => renderDiagram(code, config, index))
   renderQueue = pending.then(
     () => undefined,
     () => {
@@ -298,6 +290,7 @@ function diagramTemplate(code: string, theme: Theme, index: number): Promise<SVG
   return pending
 }
 
+// Copies of one cached SVG can share a document, so each needs its own IDs and references.
 function namespaceDiagram(svg: SVGSVGElement, prefix: string): void {
   const ids = new Map<string, string>()
   for (const element of [svg, ...svg.querySelectorAll('[id]')]) {
@@ -332,6 +325,29 @@ function namespaceDiagram(svg: SVGSVGElement, prefix: string): void {
       }
     }
   }
+}
+
+async function renderDiagram(
+  code: string,
+  config: MermaidConfig,
+  index: number,
+): Promise<SVGSVGElement> {
+  mermaid.initialize(config)
+  const { maxTextSize } = mermaid.mermaidAPI.getConfig()
+  if (maxTextSize !== undefined && code.length > maxTextSize) {
+    throw new Error(`Diagram exceeds the limit of ${maxTextSize} characters.`)
+  }
+  const { svg } = await mermaid.render(createMermaidId(index), code)
+  const fragment = DOMPurify.sanitize(svg, {
+    ADD_TAGS: ['foreignObject'],
+    HTML_INTEGRATION_POINTS: { foreignobject: true },
+    RETURN_DOM_FRAGMENT: true,
+  })
+  const template = fragment.firstElementChild
+  if (!(template instanceof SVGSVGElement) || !template.childElementCount) {
+    throw new Error('No diagram was rendered.')
+  }
+  return template
 }
 
 function sanitizeRenderedMarkdownExportHtml(html: string): string {

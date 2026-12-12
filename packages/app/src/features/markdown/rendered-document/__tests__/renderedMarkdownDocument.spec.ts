@@ -38,6 +38,28 @@ describe('Rendered Markdown Document', () => {
     }
   })
 
+  it('reuses all retained diagrams when a document exceeds cache capacity', async () => {
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg><text>OK</text></svg>',
+    })
+    try {
+      const container = document.createElement('div')
+      const content = Array.from(
+        { length: 33 },
+        (_, index) => `\`\`\`mermaid\ngraph TD; Entry${index}-->B\n\`\`\``,
+      ).join('\n\n')
+      for (const title of ['Before', 'After']) {
+        container.innerHTML = renderPreview({ content: `# ${title}\n\n${content}` }).bodyHtml
+        await renderMermaidBlocks(container)
+        expect(container.querySelectorAll('svg')).toHaveLength(33)
+      }
+      expect(render).toHaveBeenCalledTimes(34)
+    } finally {
+      render.mockRestore()
+    }
+  })
+
   it('evicts the least recently used diagram after 32 entries', async () => {
     const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
       diagramType: 'flowchart',
