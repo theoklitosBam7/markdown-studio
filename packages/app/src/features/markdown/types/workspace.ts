@@ -30,7 +30,7 @@ export interface EditorPaneAdapter {
   insertText(text: string): Promise<void>
   replaceAllContent(content: string): Promise<void>
   replaceRange(start: number, end: number, replacement: string): Promise<void>
-  setSelectionRange(start: number, end: number): Promise<void>
+  setSelectionRange(start: number, end: number, shouldFocus?: boolean): Promise<void>
 }
 
 /**
@@ -82,8 +82,7 @@ export interface EditorWorkspaceController {
     toggle(): void
   }
   preview: {
-    jumpToOffset(offset: number): Promise<void>
-    renderDiagrams(container: HTMLElement): Promise<void>
+    jumpToOffset(offset: number, end?: number): Promise<void>
   }
   state: EditorWorkspaceState
   system: {

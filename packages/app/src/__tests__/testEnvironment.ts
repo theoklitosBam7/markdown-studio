@@ -5,9 +5,29 @@ interface Unmountable {
 const mountedWrappers: Unmountable[] = []
 const vueWarnings: string[] = []
 
+interface PointerOptions {
+  button?: number
+  clientX: number
+  clientY?: number
+  isPrimary?: boolean
+  pointerId: number
+}
+
 export function captureVueWarning(...args: Parameters<typeof console.warn>): void {
   if (typeof args[0] !== 'string' || !args[0].startsWith('[Vue warn]')) return
   vueWarnings.push(args.map(String).join(' '))
+}
+
+export function dispatchPointer(element: EventTarget, type: string, options: PointerOptions): void {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.assign(event, {
+    button: options.button ?? 0,
+    clientX: options.clientX,
+    clientY: options.clientY ?? 0,
+    isPrimary: options.isPrimary ?? true,
+    pointerId: options.pointerId,
+  })
+  element.dispatchEvent(event)
 }
 
 export function restoreProperty(
@@ -21,6 +41,14 @@ export function restoreProperty(
   }
 
   Reflect.deleteProperty(target, property)
+}
+
+export function stubShowModal(): () => void {
+  const original = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  return () => restoreProperty(HTMLDialogElement.prototype, 'showModal', original)
 }
 
 export function takeVueWarnings(): string[] {

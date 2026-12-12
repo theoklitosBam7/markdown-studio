@@ -1,9 +1,49 @@
 import mermaid from 'mermaid'
 import { describe, expect, it, vi } from 'vite-plus/test'
 
-import { buildExportHtml, renderExport, renderPreview } from '..'
+import { buildExportHtml, renderExport, renderMermaidBlocks, renderPreview } from '..'
 
 describe('Rendered Markdown Document', () => {
+  it('reports oversized diagrams instead of offering the Mermaid error graphic', async () => {
+    const container = document.createElement('div')
+    const source = 'graph LR; A-->B'.padEnd(50_001, 'x')
+    container.innerHTML = renderPreview({ content: `\`\`\`mermaid\n${source}\n\`\`\`` }).bodyHtml
+    const ready = vi.fn()
+    await renderMermaidBlocks(container, 'light', ready)
+    expect(container.querySelector('.mermaid-error')?.textContent).toContain('50000 characters')
+    expect(ready).not.toHaveBeenCalled()
+  })
+
+  it('maps nested diagrams to their original lines including container prefixes', () => {
+    const quoted = '> ```mermaid\n> graph LR; A-->B\n> ```'
+    const listed = '  ```mermaid\n  graph TD; C-->D\n  ```'
+    const content = `# Title\n\n> Note\n>\n${quoted}\n> More\n\n- Item\n\n${listed}`
+    const { sourceMap } = renderPreview({ content })
+    const diagrams = sourceMap.filter((entry) => entry.type === 'code')
+    expect(diagrams.map(({ end, start }) => content.slice(start, end))).toEqual([quoted, listed])
+  })
+
+  it('pairs the original Mermaid source with only the sanitized preview SVG', async () => {
+    const source = 'graph LR\n  A --> B'
+    const container = document.createElement('div')
+    container.innerHTML = renderPreview({ content: `\`\`\`mermaid\n${source}\n\`\`\`` }).bodyHtml
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg viewBox="0 0 80 40" onload="bad()"><script>bad()</script><foreignObject><div onclick="bad()">B</div></foreignObject></svg>',
+    })
+    const ready = vi.fn()
+    try {
+      await renderMermaidBlocks(container, 'light', ready)
+      const svg = container.querySelector('svg')
+      expect(svg?.textContent).toBe('B')
+      expect(svg?.querySelector('[onclick]')).toBeNull()
+      expect(svg?.hasAttribute('onload')).toBe(false)
+      expect(ready).toHaveBeenCalledWith({ source, svg })
+    } finally {
+      render.mockRestore()
+    }
+  })
+
   it('renders raw live preview html with source map anchors', () => {
     const rendered = renderPreview({
       content: '# Title\n\n<iframe src="https://example.com"></iframe>',

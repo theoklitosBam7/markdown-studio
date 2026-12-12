@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vite-plus/test'
 
+import { dispatchPointer } from '@/__tests__/testEnvironment'
+
 import WorkspaceResizeDivider from '../WorkspaceResizeDivider.vue'
 
 const defaultProps = {
@@ -13,21 +15,6 @@ const defaultProps = {
   min: 20,
   value: 60,
   valueText: 'Editor 60 percent, Live Preview 40 percent',
-}
-
-function dispatchPointer(
-  element: EventTarget,
-  type: string,
-  options: { button?: number; clientX: number; isPrimary?: boolean; pointerId: number },
-) {
-  const event = new Event(type, { bubbles: true, cancelable: true })
-  Object.assign(event, {
-    button: options.button ?? 0,
-    clientX: options.clientX,
-    isPrimary: options.isPrimary ?? true,
-    pointerId: options.pointerId,
-  })
-  element.dispatchEvent(event)
 }
 
 describe('WorkspaceResizeDivider', () => {

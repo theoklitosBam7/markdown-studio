@@ -1,12 +1,10 @@
 import type { ComputedRef, DeepReadonly, ShallowRef } from 'vue'
 
-import mermaid from 'mermaid'
-import { computed, onUnmounted, readonly, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, readonly, shallowRef } from 'vue'
 
 import type { Theme, ViewMode } from '@/types/editor'
 
 import { useTheme } from '@/composables/useTheme'
-import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { EditorStats, Example, MarkdownSourceMapEntry } from '../types'
 
@@ -25,7 +23,6 @@ interface UseMarkdownEditorReturn {
   isCopied: DeepReadonly<ShallowRef<boolean>>
   loadExample: (example: Example) => void
   renderedHtml: ComputedRef<string>
-  renderMermaidDiagrams: (container: HTMLElement) => Promise<void>
   setTheme: (theme: Theme) => void
   setViewMode: (mode: ViewMode) => void
   sourceMap: ComputedRef<MarkdownSourceMapEntry[]>
@@ -39,18 +36,6 @@ interface UseMarkdownEditorReturn {
 export function useMarkdownEditor(options: UseMarkdownEditorOptions = {}): UseMarkdownEditorReturn {
   // Use global theme composable for persistence
   const { setTheme, theme, toggleTheme } = useTheme()
-
-  function configureMermaid(activeTheme: Theme): void {
-    mermaid.initialize({
-      fontFamily: 'DM Sans, sans-serif',
-      securityLevel: 'strict',
-      startOnLoad: false,
-      theme: activeTheme === 'dark' ? 'dark' : 'neutral',
-    })
-  }
-
-  // Initialize Mermaid with the current theme and keep it in sync for future renders.
-  configureMermaid(theme.value)
 
   // State
   const defaultExample = EXAMPLES[DEFAULT_EXAMPLE_INDEX]
@@ -83,11 +68,6 @@ export function useMarkdownEditor(options: UseMarkdownEditorOptions = {}): UseMa
     const diagrams = mermaidMatches ? mermaidMatches.length : 0
 
     return { chars, diagrams, lines, words }
-  })
-
-  // Watchers - re-initialize mermaid when theme changes
-  watch(theme, (newTheme) => {
-    configureMermaid(newTheme)
   })
 
   // Actions
@@ -124,27 +104,6 @@ export function useMarkdownEditor(options: UseMarkdownEditorOptions = {}): UseMa
     _content.value = example.content.trim()
   }
 
-  async function renderMermaidDiagrams(container: HTMLElement): Promise<void> {
-    configureMermaid(theme.value)
-
-    const diagrams = container.querySelectorAll('.mermaid')
-
-    for (const el of diagrams) {
-      const code = el.textContent?.trim() ?? ''
-      const id = 'mmd-render-' + crypto.randomUUID()
-      try {
-        const { svg } = await mermaid.render(id, code)
-        const wrap = el.closest('.mermaid-wrap')
-        if (wrap) wrap.innerHTML = svg
-      } catch (e) {
-        const wrap = el.closest('.mermaid-wrap')
-        if (wrap) {
-          wrap.innerHTML = `<div class="mermaid-error">⚠ Mermaid error: ${escapeHtml(e instanceof Error ? e.message : String(e))}</div>`
-        }
-      }
-    }
-  }
-
   return {
     clearContent,
     content: readonly(_content),
@@ -152,7 +111,6 @@ export function useMarkdownEditor(options: UseMarkdownEditorOptions = {}): UseMa
     isCopied: readonly(_isCopied),
     loadExample,
     renderedHtml,
-    renderMermaidDiagrams,
     setTheme,
     setViewMode,
     sourceMap,

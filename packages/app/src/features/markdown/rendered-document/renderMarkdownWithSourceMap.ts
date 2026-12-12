@@ -36,6 +36,39 @@ export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
   }
 }
 
+function annotateNestedDiagrams(
+  container: { raw: string; tokens?: Token[] },
+  offset: number,
+  sourceMap: MarkdownSourceMapEntry[],
+): void {
+  if (!container.tokens || !container.raw.includes('mermaid')) return
+
+  // Marked strips quote and list prefixes from child tokens, but preserves line breaks.
+  const starts = [offset]
+  for (const match of container.raw.matchAll(/\n/g)) starts.push(offset + match.index + 1)
+
+  function visit(tokens: Token[], line: number): void {
+    for (const token of tokens) {
+      const breaks = token.raw.split('\n').length - 1
+      if (token.type === 'code' && token.lang === 'mermaid') {
+        const start = starts[line]!
+        const nextLine = line + breaks + (token.raw.endsWith('\n') ? 0 : 1)
+        const end = nextLine < starts.length ? starts[nextLine]! - 1 : offset + container.raw.length
+        const id = `block-${sourceMap.length}`
+        Object.assign(token, { sourceEnd: end, sourceId: id, sourceStart: start })
+        sourceMap.push({ end, id, start, type: 'code' })
+      } else if (token.type === 'blockquote' || token.type === 'list_item') {
+        if (token.tokens) visit(token.tokens, line)
+      } else if (token.type === 'list') {
+        visit(token.items, line)
+      }
+      line += breaks
+    }
+  }
+
+  visit(container.tokens, 0)
+}
+
 function annotateTokens(
   tokens: Token[],
   offset = 0,
@@ -64,6 +97,8 @@ function annotateTokens(
       })
     }
 
+    if (token.type === 'blockquote') annotateNestedDiagrams(token, start, sourceMap)
+
     if (token.type === 'list') {
       let itemCursor = start
       for (const item of token.items) {
@@ -91,6 +126,7 @@ function annotateTokens(
           start: itemStart,
           type: item.type,
         })
+        annotateNestedDiagrams(item, itemStart, sourceMap)
       }
     }
   }
