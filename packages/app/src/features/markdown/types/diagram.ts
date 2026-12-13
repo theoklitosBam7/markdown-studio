@@ -1,5 +1,5 @@
 export interface DiagramPreset {
-  edit: string
   label: string
+  selectedText: string
   source: string
 }

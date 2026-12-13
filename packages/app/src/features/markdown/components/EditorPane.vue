@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { marked } from 'marked'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { AppWindow } from '@/browser-window'
@@ -232,6 +233,14 @@ async function applyFormattingCommand(command: EditorFormattingCommand): Promise
   }
 
   await formatBlock(editor, selection.start, selection.end, command.style)
+}
+
+function diagramIndent(value: string, lineStart: number, whitespace: string): string {
+  if (/^ {0,3}$/.test(whitespace)) return whitespace
+
+  // Four spaces start an indented code block unless a list consumes the indentation.
+  const opening = value.slice(0, lineStart) + whitespace + '```mermaid'
+  return marked.lexer(opening).at(-1)?.type === 'list' ? whitespace : ''
 }
 
 function emitScroll(): void {
@@ -511,20 +520,23 @@ async function insertDiagram(preset: DiagramPreset): Promise<void> {
 
   const { selectionEnd: end, selectionStart: start, value } = editor
   const prefix = value.slice(value.lastIndexOf('\n', start - 1) + 1, start)
-  const indent = prefix.match(/^[ \t]*/)?.[0] ?? ''
-  const leading = prefix === indent ? '' : '\n' + indent
+  const whitespace = prefix.match(/^[ \t]*/)?.[0] ?? ''
+  const indent = diagramIndent(value, start - prefix.length, whitespace)
+  const atIndent = prefix === whitespace
+  const replacementStart = atIndent ? start - whitespace.length : start
+  const leading = atIndent ? indent : '\n' + indent
   const trailing = end < value.length && value[end] !== '\n' ? '\n' : ''
   const source = preset.source.replaceAll('\n', '\n' + indent)
   const opening = leading + '```mermaid\n' + indent
   const replacement = opening + source + '\n' + indent + '```' + trailing
-  const labelStart = start + opening.length + source.indexOf(preset.edit)
+  const labelStart = replacementStart + opening.length + source.indexOf(preset.selectedText)
   await replaceEditorRange(
     editor,
-    start,
+    replacementStart,
     end,
     replacement,
     labelStart,
-    labelStart + preset.edit.length,
+    labelStart + preset.selectedText.length,
   )
 }
 

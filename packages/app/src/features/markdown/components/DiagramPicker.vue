@@ -9,31 +9,31 @@ const emit = defineEmits<{
 }>()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const presets: DiagramPreset[] = [
-  { edit: 'Start', label: 'Flowchart', source: 'flowchart TD\n  A[Start] --> B[End]' },
+  { label: 'Flowchart', selectedText: 'Start', source: 'flowchart TD\n  A[Start] --> B[End]' },
   {
-    edit: 'Alice',
     label: 'Sequence',
+    selectedText: 'Alice',
     source: 'sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi',
   },
   {
-    edit: 'CUSTOMER',
     label: 'Entity relationship',
+    selectedText: 'CUSTOMER',
     source: 'erDiagram\n  CUSTOMER ||--o{ ORDER : places',
   },
   {
-    edit: 'Ready',
     label: 'State',
+    selectedText: 'Ready',
     source: 'stateDiagram-v2\n  [*] --> Ready\n  Ready --> Done\n  Done --> [*]',
   },
   {
-    edit: 'Project schedule',
     label: 'Gantt',
+    selectedText: 'Project schedule',
     source:
       'gantt\n  title Project schedule\n  dateFormat YYYY-MM-DD\n  Planning :2026-01-01, 3d\n  Review :2d',
   },
   {
-    edit: 'Project',
     label: 'Mind map',
+    selectedText: 'Project',
     source: 'mindmap\n  root((Project))\n    Goals\n    Tasks',
   },
 ]

@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { marked } from 'marked'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import type { AppWindow } from '@/browser-window'
@@ -79,8 +80,8 @@ describe('EditorPane', () => {
     editor.setSelectionRange(9, 12)
 
     await wrapper.vm.insertDiagram({
-      edit: 'Start',
       label: 'Flowchart',
+      selectedText: 'Start',
       source: 'flowchart TD\n  A[Start] --> B[End]',
     })
 
@@ -88,6 +89,37 @@ describe('EditorPane', () => {
       '  Before \n  ```mermaid\n  flowchart TD\n    A[Start] --> B[End]\n  ```\n after',
     )
     expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it('inserts a Mermaid fence after four spaces at the top level', async () => {
+    const wrapper = mountEditorPane({ content: 'Notes\n\n    ' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(editor.value.length, editor.value.length)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(marked.lexer(editor.value).at(-1)).toMatchObject({ lang: 'mermaid', type: 'code' })
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it('keeps four spaces when the diagram belongs to a nested list item', async () => {
+    const wrapper = mountEditorPane({ content: '- Parent\n  - Child\n    ' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(editor.value.length, editor.value.length)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toContain('  - Child\n    ```mermaid\n    flowchart TD')
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelector('li li pre code.language-mermaid')).not.toBeNull()
   })
 
   it('applies display preferences without replacing the editor or changing its selection or content', async () => {
@@ -870,8 +902,8 @@ describe('EditorPane', () => {
     insertText.mockClear()
     textarea.setSelectionRange(textarea.value.length, textarea.value.length)
     await wrapper.vm.insertDiagram({
-      edit: 'Project',
       label: 'Mind map',
+      selectedText: 'Project',
       source: 'mindmap\n  root((Project))',
     })
     expect(insertText).toHaveBeenCalledExactlyOnceWith(
