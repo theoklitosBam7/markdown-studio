@@ -21,6 +21,22 @@ describe('Diagram insertion', () => {
     })
   }
 
+  for (const [name, before, after, selector] of [
+    ['JavaScript fence', '```js\nfirst()', '\nsecond()\n```', '.rendered-md > .mermaid-wrap'],
+    ['ordered list', '1. First item', '\n2. Second item', 'ol > li:first-child .mermaid-wrap'],
+    ['blockquote', '> First item', '\n> Second item', 'blockquote .mermaid-wrap'],
+  ] as const) {
+    it(`preserves the surrounding ${name} in Live Preview`, () => {
+      cy.get('.editor-pane textarea').type(before + after, { delay: 0 })
+      cy.get<HTMLTextAreaElement>('.editor-pane textarea').then(($editor) => {
+        $editor[0]!.setSelectionRange(before.length, before.length)
+      })
+      cy.get('button[aria-label="Insert Diagram"]').click()
+      cy.contains('dialog[open] button', 'Flowchart').click()
+      cy.get(selector + ' svg').should('be.visible')
+    })
+  }
+
   it(
     'inserts with the keyboard and restores the document with Undo and Redo',
     { browser: '!firefox' },

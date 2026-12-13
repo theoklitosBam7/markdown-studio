@@ -518,14 +518,24 @@ async function insertDiagram(preset: DiagramPreset): Promise<void> {
   const editor = editorRef.value
   if (!editor) return
 
-  const { selectionEnd: end, selectionStart: start, value } = editor
+  const { selectionEnd, selectionStart, value } = editor
+  const fence = getEnclosingCodeFenceRange(value, selectionStart)
+  const start = fence?.end ?? selectionStart
+  const end = fence?.end ?? selectionEnd
   const prefix = value.slice(value.lastIndexOf('\n', start - 1) + 1, start)
+  const quote = prefix.match(/^(?: {0,3}>[ \t]?)+/)?.[0] ?? ''
+  const item = prefix.slice(quote.length).match(/^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+/)?.[0] ?? ''
+  const container = quote + item
   const whitespace = prefix.match(/^[ \t]*/)?.[0] ?? ''
-  const indent = diagramIndent(value, start - prefix.length, whitespace)
+  const indent = container
+    ? quote + ' '.repeat(item.length)
+    : diagramIndent(value, start - prefix.length, whitespace)
   const atIndent = prefix === whitespace
   const replacementStart = atIndent ? start - whitespace.length : start
-  const leading = atIndent ? indent : '\n' + indent
-  const trailing = end < value.length && value[end] !== '\n' ? '\n' : ''
+  const beforeFence = atIndent ? indent : '\n' + indent
+  const leading = container && prefix === container ? '' : beforeFence
+  const continuation = container ? indent : ''
+  const trailing = end < value.length && value[end] !== '\n' ? '\n' + continuation : ''
   const source = preset.source.replaceAll('\n', '\n' + indent)
   const opening = leading + '```mermaid\n' + indent
   const replacement = opening + source + '\n' + indent + '```' + trailing

@@ -91,6 +91,48 @@ describe('EditorPane', () => {
     expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
   })
 
+  it('inserts a diagram after the enclosing code fence without changing its code', async () => {
+    const code = '```js\nfirst()\nsecond()\n```'
+    const wrapper = mountEditorPane({ content: code + '\nNotes' })
+    const editor = wrapper.get('textarea').element
+    const cursor = code.indexOf('\nsecond')
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toBe(
+      code + '\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\nNotes',
+    )
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it.each([
+    ['ordered list', '1. First item\n2. Second item', 'ol', 'li:first-child'],
+    ['blockquote', '> First item\n> Second item', 'blockquote', 'blockquote'],
+  ])('keeps the diagram inside its %s', async (_, content, container, parent) => {
+    const wrapper = mountEditorPane({ content })
+    const editor = wrapper.get('textarea').element
+    const cursor = content.indexOf('\n')
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelectorAll(container)).toHaveLength(1)
+    expect(document.querySelector(parent + ' pre code.language-mermaid')?.textContent).toContain(
+      'flowchart TD',
+    )
+    expect(document.querySelector(container)?.textContent).toContain('Second item')
+  })
+
   it('inserts a Mermaid fence after four spaces at the top level', async () => {
     const wrapper = mountEditorPane({ content: 'Notes\n\n    ' })
     const editor = wrapper.get('textarea').element
