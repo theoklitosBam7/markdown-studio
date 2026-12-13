@@ -15,6 +15,7 @@ import {
   Quote,
   Redo2,
   Undo2,
+  Workflow,
 } from '@lucide/vue'
 
 import { useWorkspaceWidth } from '../composables/useWorkspaceWidth'
@@ -51,6 +52,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   format: [command: EditorFormattingCommand]
+  insertDiagram: []
 }>()
 
 function isActive(style: EditorFormattingStyle): boolean {
@@ -247,6 +249,17 @@ function handleHeadingChange(event: Event): void {
         <span class="editor-formatting-toolbar__divider" aria-hidden="true"></span>
       </div>
 
+      <button
+        class="editor-formatting-toolbar__button"
+        aria-label="Insert Diagram"
+        aria-haspopup="dialog"
+        title="Insert Diagram"
+        type="button"
+        @mousedown.prevent
+        @click="emit('insertDiagram')"
+      >
+        <Workflow :size="17" aria-hidden="true" />
+      </button>
       <div v-show="showsInlineBlocks" class="editor-formatting-toolbar__group">
         <button
           v-for="control in blockControls"

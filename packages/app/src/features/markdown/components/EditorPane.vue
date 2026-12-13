@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { marked, type Token } from 'marked'
 import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { AppWindow } from '@/browser-window'
 
+import type { DiagramPreset } from '../types/diagram'
 import { insertTextAtSelection } from '@/utils/insertTextAtSelection'
 
 import { useEditorTextLayout } from '../composables/useEditorTextLayout'
@@ -54,6 +56,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'find-action': [action: FindAction]
+  insertDiagram: []
   scroll: [payload: EditorScrollPayload]
   'update:content': [value: string]
 }>()
@@ -230,6 +233,59 @@ async function applyFormattingCommand(command: EditorFormattingCommand): Promise
   }
 
   await formatBlock(editor, selection.start, selection.end, command.style)
+}
+
+function diagramContainer(prefix: string) {
+  let marker = ''
+  let continuation = ''
+  while (marker.length < prefix.length) {
+    const part = prefix
+      .slice(marker.length)
+      .match(/^[ \t]*(?:>[ \t]?|(?:[-+*]|\d{1,9}[.)])[ \t]+)/)?.[0]
+    if (!part) break
+    marker += part
+    continuation += part.includes('>') ? part : ' '.repeat(part.length)
+  }
+  return { continuation, marker }
+}
+
+function diagramFenceEnd(value: string, offset: number): null | number | undefined {
+  if (!value.includes('```') && !value.includes('~~~')) return
+
+  // Marked removes container prefixes but preserves line numbers in nested blocks.
+  const lines = value.split('\n')
+  const cursorLine = value.slice(0, offset).split('\n').length - 1
+
+  function visit(tokens: Token[], line: number): null | number | undefined {
+    for (const token of tokens) {
+      const breaks = token.raw.split('\n').length - 1
+      const endsAtCursor = offset === value.length && line + breaks === cursorLine
+      const lastLine = line + breaks - (token.raw.endsWith('\n') && !endsAtCursor ? 1 : 0)
+      if (cursorLine >= line && cursorLine <= lastLine) {
+        if (token.type === 'list') return visit(token.items, line)
+        if (token.type === 'blockquote' || token.type === 'list_item') {
+          return visit(token.tokens ?? [], line)
+        }
+        if (token.type !== 'code' || token.codeBlockStyle === 'indented') return
+        const fence = getEnclosingCodeFenceRange(token.raw, token.raw.indexOf('\n') + 1)
+        if (!fence) return null
+        const closingLine = line + token.raw.slice(0, fence.end).split('\n').length - 1
+        if (cursorLine > closingLine) return
+        return lines.slice(0, closingLine + 1).join('\n').length
+      }
+      line += breaks
+    }
+  }
+
+  return visit(marked.lexer(value), 0)
+}
+
+function diagramIndent(value: string, lineStart: number, whitespace: string): string {
+  if (/^ {0,3}$/.test(whitespace)) return whitespace
+
+  // Four spaces start an indented code block unless a list consumes the indentation.
+  const opening = value.slice(0, lineStart) + whitespace + '```mermaid'
+  return marked.lexer(opening).at(-1)?.type === 'list' ? whitespace : ''
 }
 
 function emitScroll(): void {
@@ -503,6 +559,41 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
+async function insertDiagram(preset: DiagramPreset): Promise<void> {
+  const editor = editorRef.value
+  if (!editor) return
+
+  const { selectionEnd, selectionStart, value } = editor
+  const fenceEnd = diagramFenceEnd(value, selectionStart)
+  if (fenceEnd === null) {
+    editor.focus()
+    return
+  }
+  const start = fenceEnd ?? selectionStart
+  const end = fenceEnd ?? selectionEnd
+  const prefix = value.slice(value.lastIndexOf('\n', start - 1) + 1, start)
+  const { continuation, marker } = diagramContainer(prefix)
+  const whitespace = prefix.match(/^[ \t]*/)?.[0] ?? ''
+  const indent = continuation || diagramIndent(value, start - prefix.length, whitespace)
+  const atIndent = prefix === whitespace
+  const replacementStart = atIndent ? start - whitespace.length : start
+  const beforeFence = atIndent ? indent : '\n' + indent
+  const leading = marker && prefix === marker ? '' : beforeFence
+  const trailing = end < value.length && value[end] !== '\n' ? '\n' + continuation : ''
+  const source = preset.source.replaceAll('\n', '\n' + indent)
+  const opening = leading + '```mermaid\n' + indent
+  const replacement = opening + source + '\n' + indent + '```' + trailing
+  const labelStart = replacementStart + opening.length + source.indexOf(preset.selectedText)
+  await replaceEditorRange(
+    editor,
+    replacementStart,
+    end,
+    replacement,
+    labelStart,
+    labelStart + preset.selectedText.length,
+  )
+}
+
 async function insertImage(file: File): Promise<void> {
   const editor = editorRef.value
   const browserWindow = window as AppWindow
@@ -652,6 +743,7 @@ defineExpose({
   focusAtOffset,
   focusFindQuery,
   getScrollState,
+  insertDiagram,
   insertImage,
   insertText,
   replaceAllContent,
@@ -710,6 +802,7 @@ watch(
       :active-styles="activeStyles"
       :heading-level="headingLevel"
       @format="applyFormattingCommand"
+      @insert-diagram="emit('insertDiagram')"
     />
 
     <FindReplaceBar

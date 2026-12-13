@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 
+import type { DiagramPreset } from '@/features/markdown/types/diagram'
 import type { EditorScrollPayload, ShortcutBinding } from '@/features/markdown/types'
 
 import HtmlPreviewSurface from '@/features/html-preview/components/HtmlPreviewSurface.vue'
 import ClearDocumentDialog from '@/features/markdown/components/ClearDocumentDialog.vue'
 import CommandPalette from '@/features/markdown/components/CommandPalette.vue'
+import DiagramPicker from '@/features/markdown/components/DiagramPicker.vue'
 import EditorPane from '@/features/markdown/components/EditorPane.vue'
 import EditorDisplaySettings from '@/features/markdown/components/EditorDisplaySettings.vue'
 import ExamplesModal from '@/features/markdown/components/ExamplesModal.vue'
@@ -30,7 +32,8 @@ const workspace = useEditorWorkspaceController()
 const isEditorDisplayOpen = shallowRef(false)
 const displayReturnFocus = shallowRef<HTMLElement | null>(null)
 let paletteInitiator: HTMLElement | null = null
-const commands = useEditorWorkspaceCommands(workspace, { openEditorDisplay })
+const isDiagramPickerOpen = shallowRef(false)
+const commands = useEditorWorkspaceCommands(workspace, { openDiagramPicker, openEditorDisplay })
 const commandPalette = useCommandPalette({ commands })
 const isShortcutsHelpOpen = shallowRef(false)
 const isClearConfirmOpen = shallowRef(false)
@@ -40,6 +43,18 @@ watch(commandPalette.isOpen, (open) => {
     paletteInitiator = document.activeElement
   }
 })
+
+async function closeDiagramPicker(preset?: DiagramPreset): Promise<void> {
+  isDiagramPickerOpen.value = false
+  await nextTick()
+  if (preset) await editorPaneRef.value?.insertDiagram(preset)
+  else editorPaneRef.value?.focus()
+}
+
+function openDiagramPicker(): void {
+  if (viewMode.value === 'preview') workspace.editor.setViewMode('editor')
+  isDiagramPickerOpen.value = true
+}
 
 async function openEditorDisplay(): Promise<void> {
   const active = document.activeElement
@@ -103,6 +118,7 @@ const isOverlayOpen = () =>
   isClearConfirmOpen.value ||
   commandPalette.isOpen.value ||
   isEditorDisplayOpen.value ||
+  isDiagramPickerOpen.value ||
   workspace.state.isTableDimensionPickerOpen.value
 
 const { shortcuts } = useShortcuts({
@@ -409,6 +425,7 @@ function handleTableInsertionConfirm(): void {
                 :display-preferences="workspace.display.preferences.value"
                 :find-state="workspace.find.state.value"
                 @find-action="handleFindAction"
+                @insert-diagram="openDiagramPicker"
                 @scroll="handleEditorScroll"
                 @update:content="workspace.editor.updateContent"
               />
@@ -480,6 +497,11 @@ function handleTableInsertionConfirm(): void {
       @close="closeShortcutsHelp"
     />
 
+    <DiagramPicker
+      v-if="isDiagramPickerOpen"
+      @cancel="closeDiagramPicker()"
+      @select="closeDiagramPicker"
+    />
     <TableDimensionPicker
       :columns="workspace.state.tableDimensions.value.columns"
       :is-open="workspace.state.isTableDimensionPickerOpen.value"

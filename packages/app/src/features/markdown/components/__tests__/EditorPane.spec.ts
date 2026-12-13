@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { marked } from 'marked'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import type { AppWindow } from '@/browser-window'
@@ -71,6 +72,146 @@ describe('EditorPane', () => {
     appWindow.desktop = originalDesktop
     vi.restoreAllMocks()
     unmountTrackedWrappers()
+  })
+
+  it('replaces a selection with an indented diagram and selects its first label', async () => {
+    const wrapper = mountEditorPane({ content: '  Before old after' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(9, 12)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toBe(
+      '  Before \n  ```mermaid\n  flowchart TD\n    A[Start] --> B[End]\n  ```\n after',
+    )
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it.each([
+    ['quote', '> ```js\n> first()\n> second()\n> ```', 'blockquote'],
+    ['list', '- ```js\n  first()\n  second()\n  ```', 'li'],
+  ])('inserts after a code fence in a %s', async (_, content, parent) => {
+    const wrapper = mountEditorPane({ content })
+    const editor = wrapper.get('textarea').element
+    const cursor = content.indexOf('first()') + 'first()'.length
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value.startsWith(content + '\n')).toBe(true)
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelector(parent + ' pre + pre code.language-mermaid')).not.toBeNull()
+  })
+
+  it.each([
+    ['```js\nfirst()\nsecond()', 6, 12],
+    ['```js\nfirst()\n', 14, 14],
+  ] as const)(
+    'leaves an unclosed fence unchanged and returns focus at %s',
+    async (content, start, end) => {
+      const wrapper = mountEditorPane({ content })
+      const editor = wrapper.get('textarea').element
+      editor.setSelectionRange(start, end)
+
+      await wrapper.vm.insertDiagram({
+        label: 'Flowchart',
+        selectedText: 'Start',
+        source: 'flowchart TD\n  A[Start] --> B[End]',
+      })
+
+      expect(editor.value).toBe(content)
+      expect([editor.selectionStart, editor.selectionEnd]).toEqual([start, end])
+      expect(document.activeElement).toBe(editor)
+      expect(wrapper.emitted('update:content')).toBeUndefined()
+    },
+  )
+
+  it('inserts a diagram after the enclosing code fence without changing its code', async () => {
+    const code = '```js\nfirst()\nsecond()\n```'
+    const wrapper = mountEditorPane({ content: code + '\nNotes' })
+    const editor = wrapper.get('textarea').element
+    const cursor = code.indexOf('\nsecond')
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toBe(
+      code + '\n```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```\nNotes',
+    )
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it.each([
+    ['quote inside a list', '- > First item\n  > Second item', 'li blockquote', 'li blockquote'],
+    [
+      'list inside a quote',
+      '> - First item\n> - Second item',
+      'blockquote ul',
+      'blockquote li:first-child',
+    ],
+    ['ordered list', '1. First item\n2. Second item', 'ol', 'li:first-child'],
+    ['blockquote', '> First item\n> Second item', 'blockquote', 'blockquote'],
+  ])('keeps the diagram inside its %s', async (_, content, container, parent) => {
+    const wrapper = mountEditorPane({ content })
+    const editor = wrapper.get('textarea').element
+    const cursor = content.indexOf('\n')
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelectorAll(container)).toHaveLength(1)
+    expect(document.querySelector(parent + ' pre code.language-mermaid')?.textContent).toContain(
+      'flowchart TD',
+    )
+    expect(document.querySelector(container)?.textContent).toContain('Second item')
+  })
+
+  it('inserts a Mermaid fence after four spaces at the top level', async () => {
+    const wrapper = mountEditorPane({ content: 'Notes\n\n    ' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(editor.value.length, editor.value.length)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(marked.lexer(editor.value).at(-1)).toMatchObject({ lang: 'mermaid', type: 'code' })
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
+  it('keeps four spaces when the diagram belongs to a nested list item', async () => {
+    const wrapper = mountEditorPane({ content: '- Parent\n  - Child\n    ' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(editor.value.length, editor.value.length)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toContain('  - Child\n    ```mermaid\n    flowchart TD')
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelector('li li pre code.language-mermaid')).not.toBeNull()
   })
 
   it('applies display preferences without replacing the editor or changing its selection or content', async () => {
@@ -849,6 +990,17 @@ describe('EditorPane', () => {
     expect(insertText).toHaveBeenCalledWith('entry')
     expect(textarea.value).toBe('entry one item two')
     expect(wrapper.emitted('update:content')).toEqual([['entry one item two']])
+
+    insertText.mockClear()
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+    await wrapper.vm.insertDiagram({
+      label: 'Mind map',
+      selectedText: 'Project',
+      source: 'mindmap\n  root((Project))',
+    })
+    expect(insertText).toHaveBeenCalledExactlyOnceWith(
+      '\n```mermaid\nmindmap\n  root((Project))\n```',
+    )
   })
 
   it('prefers the native browser edit command for replacements on web', async () => {
