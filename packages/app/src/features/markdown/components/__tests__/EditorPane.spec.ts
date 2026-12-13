@@ -91,6 +91,49 @@ describe('EditorPane', () => {
     expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
   })
 
+  it.each([
+    ['quote', '> ```js\n> first()\n> second()\n> ```', 'blockquote'],
+    ['list', '- ```js\n  first()\n  second()\n  ```', 'li'],
+  ])('inserts after a code fence in a %s', async (_, content, parent) => {
+    const wrapper = mountEditorPane({ content })
+    const editor = wrapper.get('textarea').element
+    const cursor = content.indexOf('first()') + 'first()'.length
+    editor.setSelectionRange(cursor, cursor)
+
+    await wrapper.vm.insertDiagram({
+      label: 'Flowchart',
+      selectedText: 'Start',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value.startsWith(content + '\n')).toBe(true)
+    const document = new DOMParser().parseFromString(await marked.parse(editor.value), 'text/html')
+    expect(document.querySelector(parent + ' pre + pre code.language-mermaid')).not.toBeNull()
+  })
+
+  it.each([
+    ['```js\nfirst()\nsecond()', 6, 12],
+    ['```js\nfirst()\n', 14, 14],
+  ] as const)(
+    'leaves an unclosed fence unchanged and returns focus at %s',
+    async (content, start, end) => {
+      const wrapper = mountEditorPane({ content })
+      const editor = wrapper.get('textarea').element
+      editor.setSelectionRange(start, end)
+
+      await wrapper.vm.insertDiagram({
+        label: 'Flowchart',
+        selectedText: 'Start',
+        source: 'flowchart TD\n  A[Start] --> B[End]',
+      })
+
+      expect(editor.value).toBe(content)
+      expect([editor.selectionStart, editor.selectionEnd]).toEqual([start, end])
+      expect(document.activeElement).toBe(editor)
+      expect(wrapper.emitted('update:content')).toBeUndefined()
+    },
+  )
+
   it('inserts a diagram after the enclosing code fence without changing its code', async () => {
     const code = '```js\nfirst()\nsecond()\n```'
     const wrapper = mountEditorPane({ content: code + '\nNotes' })
@@ -111,6 +154,13 @@ describe('EditorPane', () => {
   })
 
   it.each([
+    ['quote inside a list', '- > First item\n  > Second item', 'li blockquote', 'li blockquote'],
+    [
+      'list inside a quote',
+      '> - First item\n> - Second item',
+      'blockquote ul',
+      'blockquote li:first-child',
+    ],
     ['ordered list', '1. First item\n2. Second item', 'ol', 'li:first-child'],
     ['blockquote', '> First item\n> Second item', 'blockquote', 'blockquote'],
   ])('keeps the diagram inside its %s', async (_, content, container, parent) => {
