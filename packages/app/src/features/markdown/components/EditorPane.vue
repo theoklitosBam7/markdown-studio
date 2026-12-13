@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef,
 
 import type { AppWindow } from '@/browser-window'
 
+import type { DiagramPreset } from '../types/diagram'
 import { insertTextAtSelection } from '@/utils/insertTextAtSelection'
 
 import { useEditorTextLayout } from '../composables/useEditorTextLayout'
@@ -54,6 +55,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'find-action': [action: FindAction]
+  insertDiagram: []
   scroll: [payload: EditorScrollPayload]
   'update:content': [value: string]
 }>()
@@ -503,6 +505,29 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
+async function insertDiagram(preset: DiagramPreset): Promise<void> {
+  const editor = editorRef.value
+  if (!editor) return
+
+  const { selectionEnd: end, selectionStart: start, value } = editor
+  const prefix = value.slice(value.lastIndexOf('\n', start - 1) + 1, start)
+  const indent = prefix.match(/^[ \t]*/)?.[0] ?? ''
+  const leading = prefix === indent ? '' : '\n' + indent
+  const trailing = end < value.length && value[end] !== '\n' ? '\n' : ''
+  const source = preset.source.replaceAll('\n', '\n' + indent)
+  const opening = leading + '```mermaid\n' + indent
+  const replacement = opening + source + '\n' + indent + '```' + trailing
+  const labelStart = start + opening.length + source.indexOf(preset.edit)
+  await replaceEditorRange(
+    editor,
+    start,
+    end,
+    replacement,
+    labelStart,
+    labelStart + preset.edit.length,
+  )
+}
+
 async function insertImage(file: File): Promise<void> {
   const editor = editorRef.value
   const browserWindow = window as AppWindow
@@ -652,6 +677,7 @@ defineExpose({
   focusAtOffset,
   focusFindQuery,
   getScrollState,
+  insertDiagram,
   insertImage,
   insertText,
   replaceAllContent,
@@ -710,6 +736,7 @@ watch(
       :active-styles="activeStyles"
       :heading-level="headingLevel"
       @format="applyFormattingCommand"
+      @insert-diagram="emit('insertDiagram')"
     />
 
     <FindReplaceBar

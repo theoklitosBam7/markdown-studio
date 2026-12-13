@@ -236,7 +236,9 @@ Editor display preferences save in the current browser origin or desktop app pro
 
 ### Creating Diagrams
 
-Use Mermaid syntax within fenced code blocks:
+Choose **Insert Diagram** in the formatting toolbar or Command Palette. Select a flowchart, sequence diagram, entity relationship diagram, state diagram, Gantt chart, or mind map. Markdown Studio inserts a Mermaid block at the cursor or replaces the selected text. Type to change the first selected label. Press Escape before you choose a diagram to cancel.
+
+You can also write Mermaid syntax in a fenced code block.
 
 ````markdown
 ```mermaid

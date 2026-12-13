@@ -11,13 +11,14 @@ const HTML_PREVIEW_EXCLUDED_COMMANDS = new Set([
   'editor:find',
   'editor:replace',
   'workspace:editor:display',
+  'workspace:editor:insertDiagram',
   'workspace:editor:insertTable',
   'workspace:examples:open',
 ])
 
 export function useEditorWorkspaceCommands(
   workspace: EditorWorkspaceController,
-  options: { openEditorDisplay: () => void },
+  options: { openDiagramPicker: () => void; openEditorDisplay: () => void },
 ): ComputedRef<EditorWorkspaceCommand[]> {
   return computed(() => {
     const state = workspace.state
@@ -150,6 +151,22 @@ export function useEditorWorkspaceCommands(
         run: workspace.find.openReplace,
         shortcut: ['Mod', 'H'],
         title: 'Replace',
+      },
+      {
+        disabledReason: null,
+        group: 'Editor',
+        id: 'workspace:editor:insertDiagram',
+        keywords: [
+          'mermaid',
+          'flowchart',
+          'sequence',
+          'entity relationship',
+          'state',
+          'gantt',
+          'mind map',
+        ],
+        run: options.openDiagramPicker,
+        title: 'Insert Diagram',
       },
       {
         disabledReason: null,

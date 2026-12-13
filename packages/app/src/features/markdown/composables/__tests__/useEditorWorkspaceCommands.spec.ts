@@ -17,6 +17,7 @@ describe('useEditorWorkspaceCommands', () => {
     expect(commands).not.toContain('document:exportHtml')
     expect(commands).not.toContain('editor:find')
     expect(commands).not.toContain('workspace:editor:insertTable')
+    expect(commands).not.toContain('workspace:editor:insertDiagram')
   })
 
   it('keeps Markdown editing commands for a Markdown Document', () => {
@@ -26,6 +27,7 @@ describe('useEditorWorkspaceCommands', () => {
     expect(commands).toContain('document:exportHtml')
     expect(commands).toContain('editor:find')
     expect(commands).toContain('workspace:editor:insertTable')
+    expect(commands).toContain('workspace:editor:insertDiagram')
   })
 })
 
@@ -53,7 +55,8 @@ function createCommands(documentKind: ActiveDocumentKind): string[] {
     },
   } as unknown as EditorWorkspaceController
 
-  return useEditorWorkspaceCommands(workspace, { openEditorDisplay: noop }).value.map(
-    (command) => command.id,
-  )
+  return useEditorWorkspaceCommands(workspace, {
+    openDiagramPicker: noop,
+    openEditorDisplay: noop,
+  }).value.map((command) => command.id)
 }

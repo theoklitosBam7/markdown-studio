@@ -1,0 +1,59 @@
+describe('Diagram insertion', () => {
+  beforeEach(() => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    cy.get('.editor-pane textarea').clear()
+  })
+
+  for (const label of [
+    'Flowchart',
+    'Sequence',
+    'Entity relationship',
+    'State',
+    'Gantt',
+    'Mind map',
+  ]) {
+    it(`renders the ${label} preset in Live Preview`, () => {
+      cy.get('button[aria-label="Insert Diagram"]').click()
+      cy.contains('dialog[open] button', label).click()
+      cy.get('.editor-pane textarea').should('have.focus')
+      cy.get('.mermaid-wrap svg', { timeout: 15000 }).should('be.visible')
+    })
+  }
+
+  it(
+    'inserts with the keyboard and restores the document with Undo and Redo',
+    { browser: '!firefox' },
+    () => {
+      cy.get('.editor-pane textarea').focus()
+      cy.then(() =>
+        Cypress.automation('remote:debugger:protocol', {
+          command: 'Input.insertText',
+          params: { text: 'Notes' },
+        }),
+      )
+      cy.get('.editor-pane textarea').should('have.value', 'Notes').type('{ctrl}k')
+      cy.get('.command-palette__input').type('Insert Diagram{enter}')
+      cy.contains('dialog[open] button', 'Flowchart').should('be.focused')
+      for (const type of ['keyDown', 'keyUp']) {
+        cy.then(() =>
+          Cypress.automation('remote:debugger:protocol', {
+            command: 'Input.dispatchKeyEvent',
+            params: { code: 'Enter', key: 'Enter', text: '\r', type, windowsVirtualKeyCode: 13 },
+          }),
+        )
+      }
+      cy.get('dialog[open]').should('not.exist')
+      cy.get('.editor-pane textarea')
+        .should('be.focused')
+        .invoke('val')
+        .then((inserted) => {
+          expect(inserted).to.include('Notes\n```mermaid\nflowchart')
+          cy.get('button[aria-label="Undo"]').click()
+          cy.get('.editor-pane textarea').should('have.value', 'Notes')
+          cy.get('button[aria-label="Redo"]').click()
+          cy.get('.editor-pane textarea').should('have.value', inserted)
+        })
+    },
+  )
+})

@@ -410,6 +410,26 @@ describe('MarkdownStudioView', () => {
     wrapper.unmount()
   })
 
+  it('returns to the unchanged editor selection when diagram insertion is cancelled', async () => {
+    const restoreShowModal = stubShowModal()
+    try {
+      const { wrapper } = await mountMarkdownStudioView()
+      const editor = wrapper.get('textarea').element
+      const original = editor.value
+      editor.setSelectionRange(3, 10)
+      await wrapper.get('button[aria-label="Insert Diagram"]').trigger('click')
+      await wrapper.get('dialog[open]').trigger('cancel')
+      await flushPromises()
+
+      expect(wrapper.find('dialog[open]').exists()).toBe(false)
+      expect(document.activeElement).toBe(editor)
+      expect(editor.value).toBe(original)
+      expect([editor.selectionStart, editor.selectionEnd]).toEqual([3, 10])
+    } finally {
+      restoreShowModal()
+    }
+  })
+
   it('inserts a default table from the workspace rail actions', async () => {
     const { wrapper } = await mountMarkdownStudioView()
     const textarea = wrapper.get('textarea').element as HTMLTextAreaElement

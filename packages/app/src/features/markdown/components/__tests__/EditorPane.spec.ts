@@ -73,6 +73,23 @@ describe('EditorPane', () => {
     unmountTrackedWrappers()
   })
 
+  it('replaces a selection with an indented diagram and selects its first label', async () => {
+    const wrapper = mountEditorPane({ content: '  Before old after' })
+    const editor = wrapper.get('textarea').element
+    editor.setSelectionRange(9, 12)
+
+    await wrapper.vm.insertDiagram({
+      edit: 'Start',
+      label: 'Flowchart',
+      source: 'flowchart TD\n  A[Start] --> B[End]',
+    })
+
+    expect(editor.value).toBe(
+      '  Before \n  ```mermaid\n  flowchart TD\n    A[Start] --> B[End]\n  ```\n after',
+    )
+    expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Start')
+  })
+
   it('applies display preferences without replacing the editor or changing its selection or content', async () => {
     const wrapper = mountEditorPane()
     const editor = wrapper.get('textarea').element
@@ -849,6 +866,17 @@ describe('EditorPane', () => {
     expect(insertText).toHaveBeenCalledWith('entry')
     expect(textarea.value).toBe('entry one item two')
     expect(wrapper.emitted('update:content')).toEqual([['entry one item two']])
+
+    insertText.mockClear()
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+    await wrapper.vm.insertDiagram({
+      edit: 'Project',
+      label: 'Mind map',
+      source: 'mindmap\n  root((Project))',
+    })
+    expect(insertText).toHaveBeenCalledExactlyOnceWith(
+      '\n```mermaid\nmindmap\n  root((Project))\n```',
+    )
   })
 
   it('prefers the native browser edit command for replacements on web', async () => {
