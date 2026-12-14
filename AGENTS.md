@@ -62,6 +62,7 @@ Read [docs/testing.md](./docs/testing.md) before you add or change tests in `pac
 A task is complete when `vpr check` and `vpr type-check` pass. `vpr check` runs formatting and linting with type checking disabled inside it; `vpr type-check` runs `vue-tsc --build`.
 
 - When tests are relevant, run the smallest targeted `vpr test:*` suite first, then widen.
+- When a change alters rendered Live Preview markup, run the Cypress specs that select it (`rg -l '\.rendered-md' cypress/e2e`) against a dev server before you commit.
 - `vpr preview` and `vpr preview:desktop` show built output, so run `vpr build:web` or `vpr build:desktop` first when the preview script does not build for you.
 - Update the documentation when public behavior, contracts, or architectural decisions change.
 
