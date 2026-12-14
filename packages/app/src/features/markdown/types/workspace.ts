@@ -6,6 +6,7 @@ import type { Theme, ViewMode } from '@/types/editor'
 
 import type { DocumentFolderNode, SidebarTab } from './folders'
 import type { EditorDisplayPreferenceState } from '../composables/useEditorDisplayPreferences'
+import type { WorkspaceLayoutPreference } from '../composables/useWorkspaceLayoutPreferences'
 
 import type {
   EditorStats,
@@ -82,6 +83,7 @@ export interface EditorWorkspaceController {
     toggle(): void
   }
   preview: {
+    codeLineNumbers: WorkspaceLayoutPreference<boolean>
     jumpToOffset(offset: number, end?: number): Promise<void>
   }
   state: EditorWorkspaceState

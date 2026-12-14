@@ -133,6 +133,7 @@ Real selectors from the app, in order of preference (ARIA and data attributes be
 | `markdown-studio:workspace-split-ratio` | Editor share of the editor and Live Preview widths, default `0.5` |
 | `markdown-studio:workspace-sidebar-width` | Sidebar width in CSS pixels, default `248` |
 | `markdown-studio:editor-display-preferences` | Source editor display preferences, local to this browser origin |
+| `markdown-studio:live-preview-code-line-numbers` | Whether Live Preview shows code line numbers, default `false` |
 
 Clear `markdown-studio:web-draft` for a clean slate, or the editor may start with content from an earlier session.
 

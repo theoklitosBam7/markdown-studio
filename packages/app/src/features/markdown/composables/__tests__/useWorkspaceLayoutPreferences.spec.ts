@@ -3,6 +3,7 @@ import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 
 import {
+  useLivePreviewCodeLineNumbersPreference,
   useWorkspaceSidebarPreference,
   useWorkspaceSplitPreference,
 } from '../useWorkspaceLayoutPreferences'
@@ -29,6 +30,7 @@ function mountOwner<T>(usePreference: () => T) {
 
 const splitKey = 'markdown-studio:workspace-split-ratio'
 const sidebarKey = 'markdown-studio:workspace-sidebar-width'
+const codeLineNumbersKey = 'markdown-studio:live-preview-code-line-numbers'
 
 describe('useWorkspaceLayoutPreferences', () => {
   afterEach(() => {
@@ -53,6 +55,39 @@ describe('useWorkspaceLayoutPreferences', () => {
     expect(owner.preference.preferredValue.value).toBe(248)
     expect(setItem).not.toHaveBeenCalled()
 
+    owner.unmount()
+  })
+
+  it('keeps Live Preview code line numbers off until the user turns them on', () => {
+    const first = mountOwner(useLivePreviewCodeLineNumbersPreference)
+    expect(first.preference.preferredValue.value).toBe(false)
+    first.preference.commit(true)
+    first.unmount()
+
+    expect(window.localStorage.getItem(codeLineNumbersKey)).toBe('true')
+    expect(window.localStorage.getItem('markdown-studio:editor-display-preferences')).toBeNull()
+    const second = mountOwner(useLivePreviewCodeLineNumbersPreference)
+    expect(second.preference.preferredValue.value).toBe(true)
+    second.unmount()
+
+    window.localStorage.setItem(codeLineNumbersKey, '"true"')
+    const third = mountOwner(useLivePreviewCodeLineNumbersPreference)
+    expect(third.preference.preferredValue.value).toBe(false)
+    third.unmount()
+  })
+
+  it('keeps code line numbers for the session and reports a failed save', () => {
+    vi.spyOn(window.Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    })
+    const owner = mountOwner(useLivePreviewCodeLineNumbersPreference)
+
+    owner.preference.commit(true)
+
+    expect(owner.preference.preferredValue.value).toBe(true)
+    expect(owner.preference.storageError.value).toBe(
+      'Could not save the code line numbers setting.',
+    )
     owner.unmount()
   })
 

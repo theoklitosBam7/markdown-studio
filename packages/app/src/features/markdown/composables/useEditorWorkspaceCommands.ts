@@ -14,6 +14,7 @@ const HTML_PREVIEW_EXCLUDED_COMMANDS = new Set([
   'workspace:editor:insertDiagram',
   'workspace:editor:insertTable',
   'workspace:examples:open',
+  'workspace:preview:codeLineNumbers',
 ])
 
 export function useEditorWorkspaceCommands(
@@ -31,6 +32,7 @@ export function useEditorWorkspaceCommands(
     const theme = state.theme.value
     const isFolderBrowserAvailable = state.isFolderBrowserAvailable.value
     const documentKind = state.documentKind.value
+    const codeLineNumbers = workspace.preview.codeLineNumbers.preferredValue.value
 
     const commands: EditorWorkspaceCommand[] = [
       {
@@ -220,6 +222,19 @@ export function useEditorWorkspaceCommands(
         keywords: ['dark mode'],
         run: () => workspace.editor.setTheme({ theme: 'dark' }),
         title: 'Use Dark Theme',
+      },
+      {
+        disabledReason: null,
+        group: 'View',
+        id: 'workspace:preview:codeLineNumbers',
+        isCurrent: codeLineNumbers,
+        keywords: ['code', 'line numbers', 'gutter', 'live preview'],
+        run: () => {
+          workspace.preview.codeLineNumbers.commit(!codeLineNumbers)
+        },
+        title: codeLineNumbers
+          ? 'Hide Code Line Numbers in Live Preview'
+          : 'Show Code Line Numbers in Live Preview',
       },
       {
         disabledReason: null,

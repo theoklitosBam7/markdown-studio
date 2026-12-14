@@ -23,8 +23,13 @@ describe('Diagram insertion', () => {
 
   for (const [name, before, after, selector] of [
     ['JavaScript fence', '```js\nfirst()', '\nsecond()\n```', '.rendered-md > .mermaid-wrap'],
-    ['quoted fence', '> ```js\n> first()', '\n> second()\n> ```', 'blockquote pre + .mermaid-wrap'],
-    ['list fence', '- ```js\n  first()', '\n  second()\n  ```', 'li pre + .mermaid-wrap'],
+    [
+      'quoted fence',
+      '> ```js\n> first()',
+      '\n> second()\n> ```',
+      'blockquote .code-block + .mermaid-wrap',
+    ],
+    ['list fence', '- ```js\n  first()', '\n  second()\n  ```', 'li .code-block + .mermaid-wrap'],
     ['quote in a list', '- > First', '\n  > Second', 'li blockquote .mermaid-wrap'],
     ['list in a quote', '> - First', '\n> - Second', 'blockquote li .mermaid-wrap'],
     ['ordered list', '1. First item', '\n2. Second item', 'ol > li:first-child .mermaid-wrap'],

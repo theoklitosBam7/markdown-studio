@@ -1,22 +1,32 @@
 import { readonly, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
 
-export interface WorkspaceLayoutPreference {
-  commit(value: number): void
-  preferredValue: Readonly<ShallowRef<number>>
+export interface WorkspaceLayoutPreference<T = number> {
+  commit(value: T): void
+  preferredValue: Readonly<ShallowRef<T>>
   storageError: Readonly<ShallowRef<null | string>>
 }
 
-interface NumericPreferenceOptions {
-  defaultValue: number
-  isValid(value: unknown): value is number
+interface StoredPreferenceOptions<T> {
+  defaultValue: T
+  isValid(value: unknown): value is T
   key: string
   readErrorMessage: string
   writeErrorMessage: string
 }
 
+export function useLivePreviewCodeLineNumbersPreference(): WorkspaceLayoutPreference<boolean> {
+  return useStoredPreference({
+    defaultValue: false,
+    isValid: (value): value is boolean => typeof value === 'boolean',
+    key: 'markdown-studio:live-preview-code-line-numbers',
+    readErrorMessage: 'Could not restore the code line numbers setting.',
+    writeErrorMessage: 'Could not save the code line numbers setting.',
+  })
+}
+
 export function useWorkspaceSidebarPreference(): WorkspaceLayoutPreference {
-  return useNumericPreference({
+  return useStoredPreference({
     defaultValue: 248,
     isValid: isValidSidebarWidth,
     key: 'markdown-studio:workspace-sidebar-width',
@@ -26,7 +36,7 @@ export function useWorkspaceSidebarPreference(): WorkspaceLayoutPreference {
 }
 
 export function useWorkspaceSplitPreference(): WorkspaceLayoutPreference {
-  return useNumericPreference({
+  return useStoredPreference({
     defaultValue: 0.5,
     isValid: isValidSplitRatio,
     key: 'markdown-studio:workspace-split-ratio',
@@ -63,8 +73,8 @@ function readStoredValue(key: string): unknown {
   }
 }
 
-function useNumericPreference(options: NumericPreferenceOptions): WorkspaceLayoutPreference {
-  const preferredValue = shallowRef(options.defaultValue)
+function useStoredPreference<T>(options: StoredPreferenceOptions<T>): WorkspaceLayoutPreference<T> {
+  const preferredValue = shallowRef<T>(options.defaultValue)
   const storageError = shallowRef<null | string>(null)
 
   try {
@@ -75,7 +85,7 @@ function useNumericPreference(options: NumericPreferenceOptions): WorkspaceLayou
     storageError.value = options.readErrorMessage
   }
 
-  function commit(value: number): void {
+  function commit(value: T): void {
     preferredValue.value = value
     storageError.value = null
 
@@ -89,7 +99,8 @@ function useNumericPreference(options: NumericPreferenceOptions): WorkspaceLayou
 
   return {
     commit,
-    preferredValue: readonly(preferredValue),
+    // Vue cannot resolve the type of readonly() for a generic ref, but the result is still a read-only ref of T.
+    preferredValue: readonly(preferredValue) as Readonly<ShallowRef<T>>,
     storageError: readonly(storageError),
   }
 }

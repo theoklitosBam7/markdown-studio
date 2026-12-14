@@ -29,9 +29,26 @@ describe('useEditorWorkspaceCommands', () => {
     expect(commands).toContain('workspace:editor:insertTable')
     expect(commands).toContain('workspace:editor:insertDiagram')
   })
+
+  it.each([false, true])(
+    'toggles Live Preview code line numbers when they are %s',
+    (codeLineNumbers) => {
+      const commit = vi.fn()
+      const command = createCommandList('markdown', { commit, enabled: codeLineNumbers }).find(
+        ({ id }) => id === 'workspace:preview:codeLineNumbers',
+      )
+
+      expect(command?.isCurrent).toBe(codeLineNumbers)
+      command?.run()
+      expect(commit).toHaveBeenCalledWith(!codeLineNumbers)
+    },
+  )
 })
 
-function createCommands(documentKind: ActiveDocumentKind): string[] {
+function createCommandList(
+  documentKind: ActiveDocumentKind,
+  lineNumbers = { commit: vi.fn(), enabled: false },
+) {
   const noop = vi.fn()
   const availableModes: ViewMode[] =
     documentKind === 'html' ? ['preview'] : ['editor', 'split', 'preview']
@@ -42,6 +59,12 @@ function createCommands(documentKind: ActiveDocumentKind): string[] {
     export: { html: noop, pdf: noop },
     find: { open: noop, openReplace: noop },
     folders: { add: noop, changeTab: noop, refresh: noop },
+    preview: {
+      codeLineNumbers: {
+        commit: lineNumbers.commit,
+        preferredValue: shallowRef(lineNumbers.enabled),
+      },
+    },
     state: {
       availableModes: shallowRef(availableModes),
       canExportPdf: shallowRef(true),
@@ -58,5 +81,9 @@ function createCommands(documentKind: ActiveDocumentKind): string[] {
   return useEditorWorkspaceCommands(workspace, {
     openDiagramPicker: noop,
     openEditorDisplay: noop,
-  }).value.map((command) => command.id)
+  }).value
+}
+
+function createCommands(documentKind: ActiveDocumentKind): string[] {
+  return createCommandList(documentKind).map((command) => command.id)
 }

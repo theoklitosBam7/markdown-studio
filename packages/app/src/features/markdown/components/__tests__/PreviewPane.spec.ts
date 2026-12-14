@@ -13,7 +13,7 @@ import {
   unmountTrackedWrappers,
 } from '@/__tests__/testEnvironment'
 
-import { resetDiagramCacheForTests } from '../../rendered-document'
+import { renderPreview, resetDiagramCacheForTests } from '../../rendered-document'
 import PreviewPane from '../PreviewPane.vue'
 
 afterEach(resetDiagramCacheForTests)
@@ -172,6 +172,109 @@ describe('PreviewPane', () => {
       restoreProperty(document, 'fullscreenElement', originals.fullscreenElement)
       restoreProperty(document, 'fullscreenEnabled', originals.fullscreenEnabled)
     }
+  })
+
+  it('copies the exact code of a fenced block and announces the result', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Denied'))
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const code = 'if (a < b) {\n\treturn "x"\n}\n'
+    const rendered = renderPreview({ content: `\`\`\`ts\n${code}\`\`\`\n\n\`\`\`\nplain\n\`\`\`` })
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          props: {
+            codeLineNumbers: true,
+            html: rendered.bodyHtml,
+            sourceMap: rendered.sourceMap,
+            theme: 'light',
+          },
+        }),
+      )
+      await flushPromises()
+
+      const buttons = wrapper.findAll('button[aria-label="Copy code"]')
+      expect(buttons).toHaveLength(2)
+      expect(wrapper.get('.code-line-numbers').text()).toBe('1\n2\n3')
+      expect(wrapper.get('.code-line-numbers').attributes('aria-hidden')).toBe('true')
+
+      await buttons[0]!.trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenLastCalledWith(code.slice(0, -1))
+      expect(wrapper.get('[role="status"]').text()).toBe('Code copied')
+
+      await buttons[1]!.trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenLastCalledWith('plain')
+      expect(wrapper.get('[role="status"]').text()).toBe(
+        'Cannot copy code. Check clipboard permissions.',
+      )
+
+      await wrapper.get('pre').trigger('dblclick')
+      expect(wrapper.emitted('jumpToOffset')).toEqual([[0]])
+    } finally {
+      restoreProperty(navigator, 'clipboard', clipboard)
+    }
+  })
+
+  it('announces every copy and clears the announcement when the preview changes', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    let finishCopy = () => {}
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishCopy = resolve)))
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const rendered = renderPreview({ content: '```\nsame\n```' })
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+        }),
+      )
+      await flushPromises()
+      const status = () => wrapper.get('[role="status"]').text()
+
+      await wrapper.get('button[aria-label="Copy code"]').trigger('click')
+      await flushPromises()
+      expect(status()).toBe('Code copied')
+
+      await wrapper.get('button[aria-label="Copy code"]').trigger('click')
+      await flushPromises()
+      expect(status()).toBe('')
+      finishCopy()
+      await flushPromises()
+      expect(status()).toBe('Code copied')
+
+      await wrapper.setProps({ html: renderPreview({ content: 'Changed' }).bodyHtml })
+      await flushPromises()
+      expect(status()).toBe('')
+    } finally {
+      restoreProperty(navigator, 'clipboard', clipboard)
+    }
+  })
+
+  it('shows code line numbers only when the preference is on', async () => {
+    const rendered = renderPreview({ content: '```\none\ntwo\n```' })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+      }),
+    )
+    await flushPromises()
+    expect(wrapper.get('.rendered-md').classes()).not.toContain('show-code-line-numbers')
+
+    await wrapper.setProps({ codeLineNumbers: true })
+    expect(wrapper.get('.rendered-md').classes()).toContain('show-code-line-numbers')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    await wrapper.setProps({ notice: 'Could not save the code line numbers setting.' })
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'Could not save the code line numbers setting.',
+    )
   })
 
   it('marks source-backed preview elements as jump targets', async () => {

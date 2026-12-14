@@ -433,6 +433,8 @@ function handleTableInsertionConfirm(): void {
             <template #preview>
               <PreviewPane
                 ref="previewPane"
+                :code-line-numbers="workspace.preview.codeLineNumbers.preferredValue.value"
+                :notice="workspace.preview.codeLineNumbers.storageError.value"
                 :document-path="currentPath"
                 :html="renderedHtml"
                 :source-map="sourceMap"

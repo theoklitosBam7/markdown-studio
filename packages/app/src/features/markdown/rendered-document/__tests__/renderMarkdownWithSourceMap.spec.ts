@@ -88,6 +88,51 @@ describe('renderMarkdownWithSourceMap', () => {
     expect(html).toContain('data-checkbox-start="19" data-checkbox-end="22"')
   })
 
+  it('highlights fenced code in a supported language and labels the language', () => {
+    const content = ['Intro', '', '```ts', 'const answer = 42', '```'].join('\n')
+
+    const { html, sourceMap } = renderMarkdownWithSourceMap(content)
+
+    expect(html).toContain('data-language="ts"')
+    expect(html).toContain('<span class="hljs-keyword">const</span>')
+    expect(html).toContain('<span class="hljs-number">42</span>')
+    expect(html).toContain(`data-source-start="${content.indexOf('```ts')}"`)
+    expect(sourceMap[1]).toMatchObject({ end: content.length, type: 'code' })
+  })
+
+  it('escapes fenced code in an unknown or missing language without highlighting', () => {
+    const content = ['```klingon', '<b>qapla</b> & "x"', '```', '', '```', 'a < b', '```'].join(
+      '\n',
+    )
+
+    const { html } = renderMarkdownWithSourceMap(content)
+
+    expect(html).toContain('data-language="klingon"')
+    expect(html).toContain('&lt;b&gt;qapla&lt;/b&gt; &amp; &quot;x&quot;')
+    expect(html).toContain('a &lt; b')
+    expect(html).not.toContain('hljs-')
+    expect(html.match(/data-language=/g)).toHaveLength(1)
+  })
+
+  it('escapes HTML inside highlighted code', () => {
+    const source = '<script>alert("x & y")</script>'
+    const { html } = renderMarkdownWithSourceMap(`\`\`\`html\n${source}\n\`\`\``)
+    const container = document.createElement('div')
+    container.innerHTML = html
+
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('code')?.textContent).toBe(source)
+    expect(container.querySelector('.hljs-tag')).not.toBeNull()
+  })
+
+  it('leaves Mermaid fences on the Embedded Diagram path', () => {
+    const { html } = renderMarkdownWithSourceMap('```mermaid\ngraph TD\n  A --> B\n```')
+
+    expect(html).toContain('<div class="mermaid">graph TD\n  A --&gt; B</div>')
+    expect(html).not.toContain('hljs-')
+    expect(html).not.toContain('data-language')
+  })
+
   it('keeps repeated blocks distinct by offset', () => {
     const content = ['Repeat me', '', 'Repeat me'].join('\n')
 

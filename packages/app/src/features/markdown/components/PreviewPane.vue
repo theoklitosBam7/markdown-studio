@@ -16,15 +16,19 @@ import {
 import DiagramViewer from './DiagramViewer.vue'
 
 interface Props {
+  codeLineNumbers?: boolean
   documentPath?: null | string
   html: string
+  notice?: null | string
   sourceMap: MarkdownSourceMapEntry[]
   sourceNavigationEnabled?: boolean
   theme: Theme
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  codeLineNumbers: false,
   documentPath: null,
+  notice: null,
   sourceNavigationEnabled: true,
 })
 const desktop = useDesktop()
@@ -37,11 +41,41 @@ const emit = defineEmits<{
 const previewRef = useTemplateRef<HTMLDivElement>('preview')
 const previewScrollRef = useTemplateRef<HTMLDivElement>('previewScroll')
 const renderKey = ref(0)
+const copyMessage = shallowRef('')
 const activeDiagram = shallowRef<{
   diagram: RenderedDiagram
   entry: MarkdownSourceMapEntry | undefined
   trigger: HTMLButtonElement
 } | null>(null)
+
+// Live Preview only: Export renders without these controls.
+function addCodeControls(): void {
+  for (const pre of previewRef.value?.querySelectorAll<HTMLPreElement>('pre') ?? []) {
+    const code = pre.querySelector('code')
+    if (!code) continue
+
+    const lineNumbers = document.createElement('span')
+    lineNumbers.className = 'code-line-numbers'
+    lineNumbers.setAttribute('aria-hidden', 'true')
+    lineNumbers.textContent = code.textContent
+      .split('\n')
+      .map((_, index) => index + 1)
+      .join('\n')
+    pre.prepend(lineNumbers)
+
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'copy-code'
+    button.textContent = 'Copy'
+    button.setAttribute('aria-label', 'Copy code')
+    button.onclick = () => void copyCode(code.textContent)
+
+    const block = document.createElement('div')
+    block.className = 'code-block'
+    pre.replaceWith(block)
+    block.append(button, pre)
+  }
+}
 
 function addDiagramControl(diagram: RenderedDiagram): void {
   const button = document.createElement('button')
@@ -70,6 +104,18 @@ async function closeDiagram(jump: boolean): Promise<void> {
   current.trigger.focus()
 }
 
+async function copyCode(code: string): Promise<void> {
+  // A live region announces only a changed text, so a repeated result must replace an empty one.
+  copyMessage.value = ''
+  await nextTick()
+  try {
+    await navigator.clipboard.writeText(code)
+    copyMessage.value = 'Code copied'
+  } catch {
+    copyMessage.value = 'Cannot copy code. Check clipboard permissions.'
+  }
+}
+
 const sanitizedHtml = computed(() =>
   sanitizeRenderedMarkdownPreviewHtml(
     props.html,
@@ -77,6 +123,15 @@ const sanitizedHtml = computed(() =>
     props.documentPath,
   ),
 )
+
+async function decoratePreview(): Promise<void> {
+  await nextTick()
+  hydrateSourceAnchors()
+  addCodeControls()
+  if (previewRef.value) {
+    await renderMermaidBlocks(previewRef.value, props.theme, addDiagramControl)
+  }
+}
 
 function getAnchorTop(element: HTMLElement, scrollContainer: HTMLDivElement): number {
   const elementRect = element.getBoundingClientRect()
@@ -229,16 +284,9 @@ function isMatchingElement(entry: MarkdownSourceMapEntry, element: Element): boo
 
 async function refreshPreview(): Promise<void> {
   activeDiagram.value = null
+  copyMessage.value = ''
   renderKey.value += 1
-  await renderDiagrams()
-}
-
-async function renderDiagrams(): Promise<void> {
-  await nextTick()
-  hydrateSourceAnchors()
-  if (previewRef.value) {
-    await renderMermaidBlocks(previewRef.value, props.theme, addDiagramControl)
-  }
+  await decoratePreview()
 }
 
 function scrollToSourceOffset(offset: number): void {
@@ -282,10 +330,10 @@ function scrollToSourceOffset(offset: number): void {
 }
 
 onMounted(() => {
-  void renderDiagrams()
+  void decoratePreview()
 })
 
-// Watch for HTML or theme changes and trigger mermaid rendering.
+// Render the preview again, with its source anchors, code controls, and diagrams, when the HTML or theme changes.
 watch(
   () => [props.html, props.theme],
   async () => {
@@ -305,11 +353,14 @@ defineExpose({ scrollToSourceOffset })
         :key="renderKey"
         ref="preview"
         class="rendered-md markdown-document markdown-document-theme--app"
+        :class="{ 'show-code-line-numbers': codeLineNumbers }"
         @click="handleClick"
         @dblclick="handleDoubleClick"
         v-html="sanitizedHtml"
       ></div>
     </div>
+    <p class="visually-hidden" role="status">{{ copyMessage }}</p>
+    <p v-if="notice" class="preview-notice" role="alert">{{ notice }}</p>
     <DiagramViewer
       v-if="activeDiagram"
       :diagram="activeDiagram.diagram"
@@ -346,6 +397,20 @@ defineExpose({ scrollToSourceOffset })
   color: var(--text-muted);
   font-size: var(--font-size-ui-caption);
   pointer-events: none;
+}
+
+.preview-notice {
+  position: absolute;
+  z-index: 2;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  padding: 6px 10px;
+  border: 1px solid var(--error-border);
+  border-radius: 8px;
+  background: var(--error-bg);
+  color: var(--error-text);
+  font-size: var(--font-size-ui-caption);
 }
 
 .source-navigation-enabled .rendered-md :deep(.preview-source-target) {
@@ -389,6 +454,85 @@ defineExpose({ scrollToSourceOffset })
 
 .rendered-md :deep(.expand-diagram:hover) {
   border-color: var(--accent);
+}
+
+.rendered-md :deep(.code-block) {
+  position: relative;
+}
+
+/* The wrapper is the first child now, so the shared first-child rule no longer reaches the pre. */
+.rendered-md > :deep(.code-block:first-child > pre) {
+  margin-top: 0;
+}
+
+.rendered-md :deep(.copy-code) {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--font-size-ui-caption);
+  cursor: pointer;
+}
+
+/* A language label already moves the code below the Copy button; an unlabeled block needs the space. */
+.rendered-md :deep(.code-block pre:not([data-language])) {
+  padding-top: 46px;
+}
+
+.rendered-md :deep(.copy-code:hover),
+.rendered-md :deep(.copy-code:focus-visible) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.rendered-md :deep(.code-line-numbers) {
+  display: none;
+}
+
+.rendered-md.show-code-line-numbers :deep(.code-block pre) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 16px;
+}
+
+.rendered-md.show-code-line-numbers :deep(.code-block pre::before) {
+  grid-column: 1 / -1;
+}
+
+/*
+ * The gutter sticks at the block's inner padding edge. Its background and shadow cover the code
+ * that scrolls under it and through the padding to its left.
+ */
+.rendered-md.show-code-line-numbers :deep(.code-line-numbers) {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  display: block;
+  background: var(--md-doc-code-bg);
+  box-shadow: -20px 0 0 var(--md-doc-code-bg);
+  padding-right: 12px;
+  border-right: 1px solid var(--border);
+  color: var(--text-faint);
+  font-family: 'DM Mono', 'SFMono-Regular', monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .rendered-md :deep(input[type='checkbox']) {
