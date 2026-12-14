@@ -31,6 +31,12 @@
   --preview-bg: #e8eee9;
   --raised-bg: #ffffff;
   --code-bg: #eff4ef;
+  --code-comment: #5f6862;
+  --code-keyword: #8a3b6b;
+  --code-number: #8f5410;
+  --code-string: #2e6b3a;
+  --code-title: #2b5a8a;
+  --code-type: #6a4c9c;
   --find-match-bg: #f3d98f;
   --find-match-active-bg: #d8b44f;
   --editor-active-line-bg: color-mix(in srgb, var(--accent) 7%, transparent);
@@ -77,6 +83,12 @@
   --preview-bg: #17221b;
   --raised-bg: #202c24;
   --code-bg: #121a15;
+  --code-comment: #8a988d;
+  --code-keyword: #e3a1c8;
+  --code-number: #e0b077;
+  --code-string: #a6d49a;
+  --code-title: #8fbde8;
+  --code-type: #c3a6ea;
   --find-match-bg: #5c4a1e;
   --find-match-active-bg: #8a7432;
   --editor-active-line-bg: color-mix(in srgb, var(--accent) 9%, transparent);

@@ -174,6 +174,7 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 - **View modes.** Toggle between split view, editor-only, or preview-only modes
 - **Live Markdown rendering.** See changes instantly as you type
 - **HTML Document preview.** Open a `.html` or `.htm` file in a read-only sandboxed frame. Scripts stay off until you enable them for the active preview. Desktop previews load local styles, images, fonts, and media from the file's folder.
+- **Readable code blocks.** Fenced code shows syntax highlighting and its language, and Live Preview adds Copy Code and optional line numbers
 - **Mermaid diagram support.** Create flowcharts, sequence diagrams, ER diagrams, and Gantt charts using simple text syntax
 - **Theme switching.** Toggle between light and dark modes with smooth animated transitions
 - **Document statistics.** Track word, character, line, and diagram counts in real time
@@ -233,6 +234,14 @@ These preferences affect source editing only, not Live Preview or exported docum
 Typing in a numeric display setting, including composition input, does not change source Undo or Redo. To undo ordinary typing in a numeric setting, press Cmd+Z or Ctrl+Z in that setting. In the desktop app, **Edit > Undo** does not undo typing in a numeric setting.
 
 Editor display preferences save in the current browser origin or desktop app profile. They do not sync between web and desktop, browser profiles, or open tabs. Resetting editor display changes only these preferences. Browser storage does not move between profiles, hosts, protocols, or ports. For the npm launcher, use the same host and an explicit port each time to restore saved preferences. Without `--port`, the launcher continues to select a random available port.
+
+### Writing Code Blocks
+
+Put the language after the opening fence, for example ` ```ts ` or ` ```python `. Live Preview and HTML and PDF Export highlight common languages and show the language name above the code. A block with an unknown language or no language shows as plain text.
+
+Select **Copy** on a code block in Live Preview to copy its code. The copy contains only the code, without the language name or line numbers.
+
+To show line numbers beside code blocks, open the Command Palette and run **Show Code Line Numbers in Live Preview**. Run **Hide Code Line Numbers in Live Preview** to remove them. Markdown Studio saves this choice on this device. Exports never show line numbers or the Copy control.
 
 ### Creating Diagrams
 

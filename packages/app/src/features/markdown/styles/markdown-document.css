@@ -8,6 +8,12 @@
   --md-doc-accent-light: #e8f2ef;
   --md-doc-accent-mid: #4a8c78;
   --md-doc-code-bg: #f3f0eb;
+  --md-doc-code-comment: #625d57;
+  --md-doc-code-keyword: #8a3b6b;
+  --md-doc-code-number: #8f5410;
+  --md-doc-code-string: #2e6b3a;
+  --md-doc-code-title: #2b5a8a;
+  --md-doc-code-type: #6a4c9c;
   --md-doc-error-bg: #fdf0ef;
   --md-doc-error-border: #f5c6c6;
   --md-doc-error-text: #c0392b;
@@ -29,6 +35,12 @@
   --md-doc-accent-light: var(--accent-light);
   --md-doc-accent-mid: var(--accent-mid);
   --md-doc-code-bg: var(--code-bg);
+  --md-doc-code-comment: var(--code-comment);
+  --md-doc-code-keyword: var(--code-keyword);
+  --md-doc-code-number: var(--code-number);
+  --md-doc-code-string: var(--code-string);
+  --md-doc-code-title: var(--code-title);
+  --md-doc-code-type: var(--code-type);
   --md-doc-error-bg: var(--error-bg);
   --md-doc-error-border: var(--error-border);
   --md-doc-error-text: var(--error-text);
@@ -44,6 +56,12 @@
   --md-doc-accent-light: #e8f2ef;
   --md-doc-accent-mid: #4a8c78;
   --md-doc-code-bg: #f3f0eb;
+  --md-doc-code-comment: #625d57;
+  --md-doc-code-keyword: #8a3b6b;
+  --md-doc-code-number: #8f5410;
+  --md-doc-code-string: #2e6b3a;
+  --md-doc-code-title: #2b5a8a;
+  --md-doc-code-type: #6a4c9c;
   --md-doc-error-bg: #fdf0ef;
   --md-doc-error-border: #f5c6c6;
   --md-doc-error-text: #c0392b;
@@ -162,6 +180,75 @@
   padding: 0;
   font-size: 13px;
   line-height: 1.65;
+}
+
+.markdown-document pre[data-language]::before {
+  content: attr(data-language);
+  display: block;
+  margin-bottom: 8px;
+  color: var(--md-doc-text-muted);
+  font-family: 'DM Mono', 'SFMono-Regular', monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.markdown-document .hljs-comment,
+.markdown-document .hljs-quote,
+.markdown-document .hljs-meta {
+  color: var(--md-doc-code-comment);
+  font-style: italic;
+}
+
+.markdown-document .hljs-keyword,
+.markdown-document .hljs-selector-tag,
+.markdown-document .hljs-literal,
+.markdown-document .hljs-doctag {
+  color: var(--md-doc-code-keyword);
+}
+
+.markdown-document .hljs-number,
+.markdown-document .hljs-symbol,
+.markdown-document .hljs-bullet,
+.markdown-document .hljs-variable,
+.markdown-document .hljs-template-variable {
+  color: var(--md-doc-code-number);
+}
+
+.markdown-document .hljs-string,
+.markdown-document .hljs-regexp,
+.markdown-document .hljs-addition,
+.markdown-document .hljs-attr,
+.markdown-document .hljs-attribute {
+  color: var(--md-doc-code-string);
+}
+
+.markdown-document .hljs-title,
+.markdown-document .hljs-section,
+.markdown-document .hljs-name,
+.markdown-document .hljs-tag,
+.markdown-document .hljs-selector-id,
+.markdown-document .hljs-selector-class {
+  color: var(--md-doc-code-title);
+}
+
+.markdown-document .hljs-type,
+.markdown-document .hljs-built_in,
+.markdown-document .hljs-params,
+.markdown-document .hljs-property {
+  color: var(--md-doc-code-type);
+}
+
+.markdown-document .hljs-deletion {
+  color: var(--md-doc-error-text);
+}
+
+.markdown-document .hljs-emphasis {
+  font-style: italic;
+}
+
+.markdown-document .hljs-strong {
+  font-weight: 600;
 }
 
 .markdown-document table {

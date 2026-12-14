@@ -485,6 +485,54 @@ describe('Markdown Studio responsive shell', () => {
     })
   })
 
+  it('keeps code line numbers in view when a wide code block scrolls sideways', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        win.localStorage.clear()
+        win.localStorage.setItem('markdown-studio:live-preview-code-line-numbers', 'true')
+      },
+    })
+    cy.get('.editor-pane textarea').clear()
+    cy.get('.editor-pane textarea').type(`\`\`\`ts\nconst wide = '${'x'.repeat(300)}'\n\`\`\``, {
+      delay: 0,
+    })
+
+    cy.get('.rendered-md .code-block pre').then(($pre) => {
+      const pre = $pre[0]!
+      const gutter = pre.querySelector('.code-line-numbers')!
+      const offsetFromBlock = () =>
+        gutter.getBoundingClientRect().left - pre.getBoundingClientRect().left
+      const before = offsetFromBlock()
+
+      pre.scrollLeft = pre.scrollWidth
+      expect(pre.scrollLeft).to.be.greaterThan(200)
+      expect(offsetFromBlock()).to.be.closeTo(before, 1)
+    })
+  })
+
+  it('starts a code block at the top of Live Preview like any other first block', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        win.localStorage.clear()
+      },
+    })
+    const topOf = (selector: string) =>
+      cy.get(selector).then(($element) => {
+        const scroll = $element[0]!.closest('.preview-scroll')!
+        return $element[0]!.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      })
+
+    cy.get('.editor-pane textarea').clear()
+    cy.get('.editor-pane textarea').type('Paragraph first', { delay: 0 })
+    topOf('.rendered-md > p').then((paragraphTop) => {
+      cy.get('.editor-pane textarea').clear()
+      cy.get('.editor-pane textarea').type('```ts\nconst first = 1\n```', { delay: 0 })
+      topOf('.rendered-md .code-block pre').should('be.closeTo', paragraphTop, 1)
+    })
+  })
+
   it('focuses the editor at the clicked preview block in split mode', () => {
     cy.viewport(1280, 900)
     cy.visit('/')

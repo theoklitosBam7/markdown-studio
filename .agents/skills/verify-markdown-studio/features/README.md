@@ -19,7 +19,7 @@ This directory is the maintained source for verifying user-facing behavior of Ma
 - Start the server per SKILL.md Launch with `VITE_DISABLE_PWA=true` and a port you confirmed free. Record the launch PID and the listener PID.
 - Run the doctor checks and require the title `Markdown Studio` and a listener whose parent chain reaches the launch PID.
 - Set `RUN_ID` and create `/tmp/markdown-studio-verify/$RUN_ID/` for evidence.
-- Start each feature from a clean state: clear `markdown-studio:web-draft`, `markdown-studio-theme`, `markdown-studio:workspace-split-ratio`, `markdown-studio:workspace-sidebar-width`, and `markdown-studio:editor-display-preferences` in the browser profile, then reload.
+- Start each feature from a clean state: clear `markdown-studio:web-draft`, `markdown-studio-theme`, `markdown-studio:workspace-split-ratio`, `markdown-studio:workspace-sidebar-width`, `markdown-studio:editor-display-preferences`, and `markdown-studio:live-preview-code-line-numbers` in the browser profile, then reload.
 - Use a desktop viewport (1280x900) unless the recipe tests the mobile layout.
 - Never drive an instance this run did not start.
 

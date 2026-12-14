@@ -1,3 +1,4 @@
+import hljs from 'highlight.js/lib/common'
 import { marked, type Token, type Tokens } from 'marked'
 
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -170,7 +171,14 @@ function createRenderer() {
       return `<div class="mermaid-wrap"${attrs}><div class="mermaid">${source}</div></div>`
     }
 
-    return `<pre${attrs}><code class="${escapeHtml(token.lang || '')}">${escapeHtml(token.text)}</code></pre>`
+    const language = token.lang?.split(/\s/)[0] ?? ''
+    if (!language) return `<pre${attrs}><code>${escapeHtml(token.text)}</code></pre>`
+
+    const escapedLanguage = escapeHtml(language)
+    const code = hljs.getLanguage(language)
+      ? hljs.highlight(token.text, { ignoreIllegals: true, language }).value
+      : escapeHtml(token.text)
+    return `<pre${attrs} data-language="${escapedLanguage}"><code class="language-${escapedLanguage}">${code}</code></pre>`
   }
 
   renderer.heading = function (token: Tokens.Heading): string {

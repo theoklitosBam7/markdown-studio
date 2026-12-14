@@ -26,6 +26,7 @@ import { useDocumentFolders } from './useDocumentFolders'
 import { useDocumentSession } from './useDocumentSession'
 import { useFindReplace } from './useFindReplace'
 import { useEditorDisplayPreferences } from './useEditorDisplayPreferences'
+import { useLivePreviewCodeLineNumbersPreference } from './useWorkspaceLayoutPreferences'
 import { useMarkdownEditor } from './useMarkdownEditor'
 import { useTableInsertion } from './useTableInsertion'
 import { useWebDraftPersistence } from './useWebDraftPersistence'
@@ -44,6 +45,7 @@ const LANDSCAPE_PHONE_MAX_WIDTH = 1000
  */
 export function useEditorWorkspaceController(): EditorWorkspaceController {
   const displayPreferences = useEditorDisplayPreferences()
+  const codeLineNumbers = useLivePreviewCodeLineNumbersPreference()
   const editorPane = shallowRef<EditorPaneAdapter | null>(null)
   const previewPane = shallowRef<null | PreviewPaneAdapter>(null)
   const activeEditorOffset = shallowRef(0)
@@ -735,7 +737,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       navigate: navigateFromOutline,
       toggle: toggleOutline,
     },
-    preview: { jumpToOffset },
+    preview: { codeLineNumbers, jumpToOffset },
     state: {
       activeOutlineHeadingId,
       availableModes,

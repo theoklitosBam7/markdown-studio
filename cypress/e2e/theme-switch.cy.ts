@@ -27,4 +27,20 @@ describe('Theme switching', () => {
       expect(backgroundTransition).to.equal(false)
     })
   })
+
+  it('colors highlighted code for the active theme in Live Preview', () => {
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        win.localStorage.clear()
+        win.localStorage.setItem('markdown-studio-theme', 'light')
+      },
+    })
+    cy.get('.editor-pane textarea').clear()
+    cy.get('.editor-pane textarea').type('```ts\nconst answer = 42\n```', { delay: 0 })
+
+    const keyword = '.rendered-md pre[data-language="ts"] .hljs-keyword'
+    cy.get(keyword).should('have.text', 'const').and('have.css', 'color', 'rgb(138, 59, 107)')
+    cy.get('button[aria-label="Switch to dark mode"]').click()
+    cy.get(keyword).should('have.css', 'color', 'rgb(227, 161, 200)')
+  })
 })

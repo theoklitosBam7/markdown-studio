@@ -7,6 +7,7 @@ import {
   renderMermaidBlocks,
   renderPreview,
   resetDiagramCacheForTests,
+  sanitizeRenderedMarkdownPreviewHtml,
 } from '..'
 
 afterEach(resetDiagramCacheForTests)
@@ -208,6 +209,24 @@ describe('Rendered Markdown Document', () => {
     expect(rendered.bodyHtml).toContain('<h1>Export</h1>')
     expect(rendered.bodyHtml).not.toContain('data-source-start')
     expect(rendered.bodyHtml).not.toContain('markdown-source-')
+  })
+
+  it('keeps code highlighting and language labels through sanitizing', async () => {
+    const content = '```ts\nconst answer = 42\n```'
+    const exported = document.createElement('div')
+    exported.innerHTML = (await renderExport({ content, title: 'Code' })).bodyHtml
+    const preview = document.createElement('div')
+    preview.innerHTML = sanitizeRenderedMarkdownPreviewHtml(
+      renderPreview({ content }).bodyHtml,
+      'web',
+    )
+
+    for (const container of [exported, preview]) {
+      expect(container.querySelector('pre')?.dataset.language).toBe('ts')
+      expect(container.querySelector('.hljs-keyword')?.textContent).toBe('const')
+      expect(container.querySelector('code')?.textContent).toBe('const answer = 42')
+    }
+    expect(exported.querySelector('button')).toBeNull()
   })
 
   it('keeps mermaid failures local to the rendered document', async () => {
