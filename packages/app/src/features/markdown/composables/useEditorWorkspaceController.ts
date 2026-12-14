@@ -9,7 +9,7 @@ import { usePwa } from '@/composables/usePwa'
 import { useThemeTransition } from '@/composables/useThemeTransition'
 import { useUpdateChecker } from '@/composables/useUpdateChecker'
 
-import type { DocumentFolderNode, Example, SidebarTab } from '../types'
+import type { DocumentFolderNode, Example, MarkdownSourceMapEntry, SidebarTab } from '../types'
 import type {
   EditorPaneAdapter,
   EditorScrollPayload,
@@ -48,6 +48,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
   const codeLineNumbers = useLivePreviewCodeLineNumbersPreference()
   const editorPane = shallowRef<EditorPaneAdapter | null>(null)
   const previewPane = shallowRef<null | PreviewPaneAdapter>(null)
+  const activeCaretOffset = shallowRef(0)
   const activeEditorOffset = shallowRef(0)
   const isExamplesModalOpen = shallowRef(false)
   const isMobile = shallowRef(false)
@@ -213,6 +214,25 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     }
 
     return activeHeadingId
+  })
+  const activeSourceId = computed<null | string>(() => {
+    if (documentKind.value === 'html') return null
+
+    const offset = activeCaretOffset.value
+    let activeEntry: MarkdownSourceMapEntry | null = null
+
+    for (const entry of sourceMap.value) {
+      const containsOffset =
+        offset >= entry.start &&
+        (offset < entry.end || (offset === entry.end && offset === content.value.length))
+      if (!containsOffset) continue
+
+      if (!activeEntry || entry.end - entry.start < activeEntry.end - activeEntry.start) {
+        activeEntry = entry
+      }
+    }
+
+    return activeEntry?.id ?? null
   })
   const findState = computed(() => ({
     activeMatchIndex: activeMatchIndex.value,
@@ -510,11 +530,21 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
         await nextTick()
       }
       await editorPane.value?.setSelectionRange(offset, end, true)
+      editorPane.value?.flashSelection(offset, end)
       return
     }
     if (isMobile.value || viewMode.value !== 'split') return
 
     await editorPane.value?.focusAtOffset(offset)
+  }
+
+  function revealSelectionInEditor(): void {
+    if (documentKind.value === 'html' || isMobile.value || viewMode.value !== 'split') return
+    previewPane.value?.revealSelectionInEditor()
+  }
+
+  function updateCaretOffset(offset: number): void {
+    activeCaretOffset.value = offset
   }
 
   async function insertTable(): Promise<void> {
@@ -690,6 +720,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
         setViewMode(documentKind.value === 'html' ? 'preview' : mode)
       },
       syncPreviewToEditorPosition,
+      updateCaretOffset,
       updateContent(value) {
         if (documentKind.value === 'markdown') updateContent(value)
       },
@@ -737,9 +768,10 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       navigate: navigateFromOutline,
       toggle: toggleOutline,
     },
-    preview: { codeLineNumbers, jumpToOffset },
+    preview: { codeLineNumbers, jumpToOffset, revealSelectionInEditor },
     state: {
       activeOutlineHeadingId,
+      activeSourceId,
       availableModes,
       bannerStatus,
       bodyClasses,

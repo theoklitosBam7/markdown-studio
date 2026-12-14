@@ -4,6 +4,7 @@ import { marked, type Token, type Tokens } from 'marked'
 import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { MarkdownSourceMapEntry } from '../types'
+import type { SourceRange } from '../utils/sourceNavigation'
 
 type AnnotatedToken = {
   checkboxEnd?: number
@@ -23,6 +24,11 @@ const renderOptions = {
   gfm: true,
 }
 
+interface LineMapper {
+  endFor(line: number, raw: string): number
+  starts: number[]
+}
+
 export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
   const tokens = marked.lexer(content, renderOptions)
   const sourceMap: MarkdownSourceMapEntry[] = []
@@ -37,37 +43,84 @@ export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
   }
 }
 
-function annotateNestedDiagrams(
-  container: { raw: string; tokens?: Token[] },
+function addAnchor(
+  token: Token,
+  start: number,
+  end: number,
+  sourceMap: MarkdownSourceMapEntry[],
+  checkbox?: SourceRange,
+): void {
+  const id = `block-${sourceMap.length}`
+  const annotatedToken = token as AnnotatedToken
+  annotatedToken.sourceEnd = end
+  annotatedToken.sourceId = id
+  annotatedToken.sourceStart = start
+  annotatedToken.checkboxEnd = checkbox?.end
+  annotatedToken.checkboxStart = checkbox?.start
+  sourceMap.push({
+    checkboxEnd: checkbox?.end,
+    checkboxStart: checkbox?.start,
+    depth: token.type === 'heading' ? (token as Tokens.Heading).depth : undefined,
+    end,
+    id,
+    start,
+    text: token.type === 'heading' ? (token as Tokens.Heading).text : undefined,
+    type: token.type,
+  })
+}
+
+// Marked strips container prefixes from child tokens but preserves line breaks,
+// so child offsets map back through the outer container's source lines.
+function annotateContainer(
+  container: { items?: Token[]; raw: string; tokens?: Token[]; type: string },
   offset: number,
   sourceMap: MarkdownSourceMapEntry[],
 ): void {
-  if (!container.tokens || !container.raw.includes('mermaid')) return
+  const lines = createLineMapper(container.raw, offset)
 
-  // Marked strips quote and list prefixes from child tokens, but preserves line breaks.
-  const starts = [offset]
-  for (const match of container.raw.matchAll(/\n/g)) starts.push(offset + match.index + 1)
+  function visitList(items: Token[], startLine: number, allowCheckboxes: boolean): void {
+    let line = startLine
 
-  function visit(tokens: Token[], line: number): void {
-    for (const token of tokens) {
-      const breaks = token.raw.split('\n').length - 1
-      if (token.type === 'code' && token.lang === 'mermaid') {
-        const start = starts[line]!
-        const nextLine = line + breaks + (token.raw.endsWith('\n') ? 0 : 1)
-        const end = nextLine < starts.length ? starts[nextLine]! - 1 : offset + container.raw.length
-        const id = `block-${sourceMap.length}`
-        Object.assign(token, { sourceEnd: end, sourceId: id, sourceStart: start })
-        sourceMap.push({ end, id, start, type: 'code' })
-      } else if (token.type === 'blockquote' || token.type === 'list_item') {
-        if (token.tokens) visit(token.tokens, line)
-      } else if (token.type === 'list') {
-        visit(token.items, line)
-      }
+    for (const item of items) {
+      const breaks = item.raw.split('\n').length - 1
+      const start = lines.starts[line] ?? offset
+      const end = lines.endFor(line, item.raw)
+      const checkbox = allowCheckboxes ? findCheckboxRange(item.raw, start) : undefined
+      addAnchor(item, start, end, sourceMap, checkbox)
+      visitTokens((item as Tokens.ListItem).tokens ?? [], line)
       line += breaks
     }
   }
 
-  visit(container.tokens, 0)
+  function visitTokens(tokens: Token[], startLine: number): void {
+    let line = startLine
+
+    for (const token of tokens) {
+      const breaks = token.raw.split('\n').length - 1
+
+      if (token.type === 'list') {
+        visitList((token as Tokens.List).items, line, false)
+      } else {
+        if (shouldAnchorBlock(token)) {
+          const start = lines.starts[line] ?? offset
+          addAnchor(token, start, lines.endFor(line, token.raw), sourceMap)
+        }
+        if (token.type === 'blockquote') {
+          const blockquoteTokens = (token as Tokens.Blockquote).tokens
+          if (blockquoteTokens) visitTokens(blockquoteTokens, line)
+        }
+      }
+
+      line += breaks
+    }
+  }
+
+  if (container.type === 'list' && container.items) {
+    visitList(container.items, 0, true)
+    return
+  }
+
+  if (container.tokens) visitTokens(container.tokens, 0)
 }
 
 function annotateTokens(
@@ -78,57 +131,18 @@ function annotateTokens(
   let cursor = offset
 
   for (const token of tokens) {
-    const annotatedToken = token as AnnotatedToken
     const start = cursor
     const end = start + token.raw.length
     cursor = end
 
     if (shouldAnchorBlock(token)) {
-      const id = `block-${sourceMap.length}`
-      annotatedToken.sourceId = id
-      annotatedToken.sourceStart = start
-      annotatedToken.sourceEnd = end
-      sourceMap.push({
-        depth: token.type === 'heading' ? token.depth : undefined,
-        end,
-        id,
-        start,
-        text: token.type === 'heading' ? token.text : undefined,
-        type: token.type,
-      })
+      addAnchor(token, start, end, sourceMap)
     }
 
-    if (token.type === 'blockquote') annotateNestedDiagrams(token, start, sourceMap)
-
     if (token.type === 'list') {
-      let itemCursor = start
-      for (const item of token.items) {
-        const itemStart = itemCursor
-        const itemEnd = itemStart + item.raw.length
-        itemCursor = itemEnd
-
-        const annotatedItem = item as AnnotatedToken
-        const checkboxMatch = item.raw.match(/^\s*(?:[-+*]|\d+[.)])\s+(\[[ xX]\])/)
-        const checkboxStart = checkboxMatch
-          ? itemStart + checkboxMatch[0].lastIndexOf(checkboxMatch[1]!)
-          : undefined
-        const checkboxEnd = checkboxStart === undefined ? undefined : checkboxStart + 3
-        const id = `block-${sourceMap.length}`
-        annotatedItem.checkboxEnd = checkboxEnd
-        annotatedItem.checkboxStart = checkboxStart
-        annotatedItem.sourceId = id
-        annotatedItem.sourceStart = itemStart
-        annotatedItem.sourceEnd = itemEnd
-        sourceMap.push({
-          checkboxEnd,
-          checkboxStart,
-          end: itemEnd,
-          id,
-          start: itemStart,
-          type: item.type,
-        })
-        annotateNestedDiagrams(item, itemStart, sourceMap)
-      }
+      annotateContainer(token, start, sourceMap)
+    } else if (token.type === 'blockquote') {
+      annotateContainer(token, start, sourceMap)
     }
   }
 
@@ -150,6 +164,21 @@ function buildAttrs(token: AnnotatedToken): string {
       : ` data-checkbox-start="${token.checkboxStart}" data-checkbox-end="${token.checkboxEnd}"`
 
   return ` id="markdown-source-${token.sourceId}" data-source-id="${token.sourceId}" data-source-start="${token.sourceStart}" data-source-end="${token.sourceEnd}"${checkboxAttrs}`
+}
+
+function createLineMapper(raw: string, offset: number): LineMapper {
+  const starts = [offset]
+  for (const match of raw.matchAll(/\n/g)) starts.push(offset + match.index + 1)
+  const containerEnd = offset + raw.length
+
+  return {
+    endFor(line, tokenRaw) {
+      const breaks = tokenRaw.split('\n').length - 1
+      const nextLine = line + breaks + (tokenRaw.endsWith('\n') ? 0 : 1)
+      return nextLine < starts.length ? starts[nextLine]! - 1 : containerEnd
+    },
+    starts,
+  }
 }
 
 function createRenderer() {
@@ -227,6 +256,14 @@ function createRenderer() {
   }
 
   return renderer
+}
+
+function findCheckboxRange(raw: string, start: number): SourceRange | undefined {
+  const match = raw.match(/^\s*(?:[-+*]|\d+[.)])\s+(\[[ xX]\])/)
+  if (!match) return undefined
+
+  const checkboxStart = start + match[0].lastIndexOf(match[1]!)
+  return { end: checkboxStart + 3, start: checkboxStart }
 }
 
 function injectAttrs(markup: string, tagName: string, attrs: string): string {

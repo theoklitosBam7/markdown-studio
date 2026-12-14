@@ -36,7 +36,7 @@ Use the same long mixed document with Find open. Test a match that crosses a sof
 - Compare Find highlight and source text positions. Click source text at the visible Find match and confirm the native textarea caret lands within the expected match. This pointer/caret check is independent of mirror coordinates.
 - Click positions beside logical line numbers and confirm the native caret is on the corresponding source line. Include empty lines and the final empty line.
 - Confirm each logical line has one number at its first visual row; continuation rows remain unnumbered. Confirm the active-line highlight covers all wrapped rows of the logical line.
-- Use Find Next and Previous, Replace, Outline jumps, and Live Preview double-click Source Navigation. Confirm each selects or reveals the expected source range after reflow.
+- Use Find Next and Previous, Replace, Outline jumps, and Live Preview Source Navigation (line chip or Cmd-click/Ctrl-click). Confirm each selects or reveals the expected source range after reflow.
 - Scroll the editor after wrapping and resizing. Confirm Live Preview follows the correct source block. Resize the pane and sidebar and repeat.
 - Repeat with wrapping off and horizontal scrolling. Confirm the gutter stays fixed and Find highlighting moves with the source text.
 - Change settings while Find, selection, and the editor are active. Confirm text, selection, focus, and dirty state remain unchanged. Verify pending source Redo after numeric editing in the next two steps. Confirm the textarea DOM instance is retained if the browser inspector is needed to diagnose a failure.

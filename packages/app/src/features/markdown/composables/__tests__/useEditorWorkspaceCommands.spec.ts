@@ -18,6 +18,23 @@ describe('useEditorWorkspaceCommands', () => {
     expect(commands).not.toContain('editor:find')
     expect(commands).not.toContain('workspace:editor:insertTable')
     expect(commands).not.toContain('workspace:editor:insertDiagram')
+    expect(commands).not.toContain('workspace:preview:revealSelection')
+  })
+
+  it('offers the reveal command with a shortcut only in Split mode', () => {
+    const reveal = createCommandList('markdown', undefined, 'split').find(
+      ({ id }) => id === 'workspace:preview:revealSelection',
+    )
+    const previewOnly = createCommandList('markdown').find(
+      ({ id }) => id === 'workspace:preview:revealSelection',
+    )
+
+    expect(reveal?.disabledReason).toBeNull()
+    expect(reveal?.shortcut).toEqual(['Mod', 'Shift', 'L'])
+    expect(reveal?.title).toBe('Reveal Live Preview Selection in Editor')
+    expect(previewOnly?.disabledReason).toBe(
+      'Reveal Live Preview selection is available in Split mode.',
+    )
   })
 
   it('keeps Markdown editing commands for a Markdown Document', () => {
@@ -48,6 +65,7 @@ describe('useEditorWorkspaceCommands', () => {
 function createCommandList(
   documentKind: ActiveDocumentKind,
   lineNumbers = { commit: vi.fn(), enabled: false },
+  viewMode: ViewMode = 'preview',
 ) {
   const noop = vi.fn()
   const availableModes: ViewMode[] =
@@ -64,6 +82,7 @@ function createCommandList(
         commit: lineNumbers.commit,
         preferredValue: shallowRef(lineNumbers.enabled),
       },
+      revealSelectionInEditor: noop,
     },
     state: {
       availableModes: shallowRef(availableModes),
@@ -74,7 +93,7 @@ function createCommandList(
       isFolderBrowserAvailable: shallowRef(true),
       pdfExportUnavailableReason: shallowRef(''),
       theme: shallowRef<Theme>('light'),
-      viewMode: shallowRef<ViewMode>('preview'),
+      viewMode: shallowRef<ViewMode>(viewMode),
     },
   } as unknown as EditorWorkspaceController
 

@@ -1,10 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue'
 
 import type { Theme } from '@/types/editor'
 
 import { useDesktop } from '@/composables/useDesktop'
 import { isSafeExternalUrl } from '@/utils/platform'
+import { getShortcutPlatform } from '@/utils/shortcutLabel'
 
 import type { MarkdownSourceMapEntry } from '../types'
 
@@ -13,22 +23,42 @@ import {
   renderMermaidBlocks,
   sanitizeRenderedMarkdownPreviewHtml,
 } from '../rendered-document'
+import { getSourceLineNumber, resolveSourceWordRange } from '../utils/sourceNavigation'
 import DiagramViewer from './DiagramViewer.vue'
 
+interface GutterGeometry {
+  barStyle: Record<string, string>
+  chipStyle: Record<string, string>
+  label: string
+  lineLabel: string
+  sourceId: string
+  sourceStart: number
+}
+
 interface Props {
+  activeSourceId?: null | string
   codeLineNumbers?: boolean
+  commandPaletteOpen?: boolean
   documentPath?: null | string
   html: string
   notice?: null | string
+  sourceContent?: string
   sourceMap: MarkdownSourceMapEntry[]
   sourceNavigationEnabled?: boolean
   theme: Theme
 }
 
+const COPY_FEEDBACK_DURATION_MS = 2000
+const GUTTER_BAR_OFFSET = 10
+const CHIP_GAP = 4
+
 const props = withDefaults(defineProps<Props>(), {
+  activeSourceId: null,
   codeLineNumbers: false,
+  commandPaletteOpen: false,
   documentPath: null,
   notice: null,
+  sourceContent: '',
   sourceNavigationEnabled: true,
 })
 const desktop = useDesktop()
@@ -42,6 +72,12 @@ const previewRef = useTemplateRef<HTMLDivElement>('preview')
 const previewScrollRef = useTemplateRef<HTMLDivElement>('previewScroll')
 const renderKey = ref(0)
 const copyMessage = shallowRef('')
+const copyTimers = new Map<HTMLButtonElement, ReturnType<typeof setTimeout>>()
+const hoveredGutter = shallowRef<GutterGeometry | null>(null)
+const activeGutter = shallowRef<GutterGeometry | null>(null)
+let hoveredElement: HTMLElement | null = null
+let previewResizeObserver: null | ResizeObserver = null
+let rememberedSelectionStart: null | number = null
 const activeDiagram = shallowRef<{
   diagram: RenderedDiagram
   entry: MarkdownSourceMapEntry | undefined
@@ -68,7 +104,7 @@ function addCodeControls(): void {
     button.className = 'copy-code'
     button.textContent = 'Copy'
     button.setAttribute('aria-label', 'Copy code')
-    button.onclick = () => void copyCode(code.textContent)
+    button.onclick = () => void copyCode(code.textContent, button)
 
     const block = document.createElement('div')
     block.className = 'code-block'
@@ -92,6 +128,19 @@ function addDiagramControl(diagram: RenderedDiagram): void {
   diagram.svg.before(button)
 }
 
+function clearCopyFeedback(): void {
+  for (const [pendingButton, timer] of copyTimers) {
+    clearTimeout(timer)
+    pendingButton.textContent = 'Copy'
+  }
+  copyTimers.clear()
+}
+
+function clearHovered(): void {
+  hoveredElement = null
+  hoveredGutter.value = null
+}
+
 async function closeDiagram(jump: boolean): Promise<void> {
   const current = activeDiagram.value
   if (!current) return
@@ -104,15 +153,60 @@ async function closeDiagram(jump: boolean): Promise<void> {
   current.trigger.focus()
 }
 
-async function copyCode(code: string): Promise<void> {
+function closestSourceElement(node: Node): HTMLElement | null {
+  const element = node instanceof Element ? node : node.parentElement
+  return element?.closest<HTMLElement>('[data-source-start]') ?? null
+}
+
+function computeGutter(element: HTMLElement): GutterGeometry | null {
+  const scrollContainer = previewScrollRef.value
+  if (!scrollContainer) return null
+
+  const sourceStart = readSourceOffset(element, 'sourceStart')
+  if (sourceStart === null) return null
+
+  const containerRect = scrollContainer.getBoundingClientRect()
+  const elementRect = element.getBoundingClientRect()
+  const barLeft =
+    elementRect.left - containerRect.left + scrollContainer.scrollLeft - GUTTER_BAR_OFFSET
+  const top = elementRect.top - containerRect.top + scrollContainer.scrollTop
+  const line = getSourceLineNumber(props.sourceContent, sourceStart)
+  const lineLabel = `L${line}`
+  const label = `Jump to source, line ${line} (⌘-click or Ctrl-click text to jump to the exact position)`
+
+  return {
+    barStyle: {
+      height: `${Math.max(elementRect.height, 18)}px`,
+      left: `${barLeft}px`,
+      top: `${top}px`,
+    },
+    chipStyle: {
+      left: `${barLeft - CHIP_GAP}px`,
+      top: `${top}px`,
+    },
+    label,
+    lineLabel,
+    sourceId: element.dataset.sourceId ?? '',
+    sourceStart,
+  }
+}
+
+async function copyCode(code: string, button: HTMLButtonElement): Promise<void> {
+  const pendingTimer = copyTimers.get(button)
+  if (pendingTimer !== undefined) {
+    clearTimeout(pendingTimer)
+    copyTimers.delete(button)
+  }
   // A live region announces only a changed text, so a repeated result must replace an empty one.
   copyMessage.value = ''
   await nextTick()
   try {
     await navigator.clipboard.writeText(code)
     copyMessage.value = 'Code copied'
+    showCopyFeedback(button, 'Copied')
   } catch {
     copyMessage.value = 'Cannot copy code. Check clipboard permissions.'
+    showCopyFeedback(button, 'Copy failed')
   }
 }
 
@@ -131,6 +225,41 @@ async function decoratePreview(): Promise<void> {
   if (previewRef.value) {
     await renderMermaidBlocks(previewRef.value, props.theme, addDiagramControl)
   }
+  updateActiveGutter()
+}
+
+function findFirstBlockInViewStart(): null | number {
+  const preview = previewRef.value
+  if (!preview) return null
+
+  const scrollContainer = previewScrollRef.value
+  const firstTarget = preview.querySelector<HTMLElement>('[data-source-start]')
+  let target = firstTarget
+
+  if (scrollContainer) {
+    const scrollRect = scrollContainer.getBoundingClientRect()
+    for (const element of preview.querySelectorAll<HTMLElement>('[data-source-start]')) {
+      const rect = element.getBoundingClientRect()
+      if (rect.bottom > scrollRect.top && rect.top < scrollRect.bottom) {
+        target = element
+        break
+      }
+    }
+  }
+
+  return readSourceOffset(target, 'sourceStart')
+}
+
+function findSelectedSourceStart(): null | number {
+  const preview = previewRef.value
+  if (!preview) return null
+
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
+
+  const range = selection.getRangeAt(0)
+  if (!preview.contains(range.commonAncestorContainer)) return null
+  return getRangeSourceStart(range)
 }
 
 function getAnchorTop(element: HTMLElement, scrollContainer: HTMLDivElement): number {
@@ -140,6 +269,13 @@ function getAnchorTop(element: HTMLElement, scrollContainer: HTMLDivElement): nu
   return elementRect.top - containerRect.top + scrollContainer.scrollTop
 }
 
+function getRangeSourceStart(range: Range): null | number {
+  const target =
+    closestSourceElement(range.commonAncestorContainer) ??
+    closestSourceElement(range.startContainer)
+  return readSourceOffset(target, 'sourceStart')
+}
+
 function getSourceElement(entry: MarkdownSourceMapEntry): HTMLElement | null {
   if (!previewRef.value) return null
 
@@ -147,6 +283,39 @@ function getSourceElement(entry: MarkdownSourceMapEntry): HTMLElement | null {
     previewRef.value.querySelector<HTMLElement>(`[data-source-id="${entry.id}"]`) ??
     previewRef.value.querySelector<HTMLElement>(`#markdown-source-${entry.id}`)
   )
+}
+
+function handleCaretPosition(
+  target: Node,
+  offset: number,
+  element: HTMLElement,
+  blockStart: number,
+  blockEnd: number,
+): void {
+  if (target !== element && !element.contains(target)) return
+
+  let characterOffset: number
+  try {
+    const range = document.createRange()
+    range.setStart(element, 0)
+    range.setEnd(target, offset)
+    characterOffset = range.toString().length
+  } catch {
+    return
+  }
+
+  const wordRange = resolveSourceWordRange(
+    props.sourceContent,
+    blockStart,
+    blockEnd,
+    element.textContent ?? '',
+    characterOffset,
+  )
+  if (wordRange) {
+    emit('jumpToOffset', wordRange.start, wordRange.end)
+    return
+  }
+  emit('jumpToOffset', blockStart)
 }
 
 function handleCheckboxClick(event: MouseEvent): void {
@@ -166,26 +335,35 @@ function handleCheckboxClick(event: MouseEvent): void {
   )
 }
 
+function handleChipClick(): void {
+  const gutter = hoveredGutter.value
+  if (!gutter) return
+  emit('jumpToOffset', gutter.sourceStart)
+}
+
 function handleClick(event: MouseEvent): void {
   handleCheckboxClick(event)
   handleLinkClick(event)
+  handleSourceClick(event)
 }
 
-function handleDoubleClick(event: MouseEvent): void {
+function handleHoverEvent(event: Event): void {
   if (!props.sourceNavigationEnabled) return
 
   const target = event.target
-  const sourceElement =
-    target instanceof Element
-      ? target.closest<HTMLElement>('[data-source-start]')
-      : target instanceof Node
-        ? target.parentElement?.closest<HTMLElement>('[data-source-start]')
-        : null
+  if (!(target instanceof Node)) return
+  if (target instanceof Element && target.closest('.source-gutter-chip')) return
 
-  const sourceStart = sourceElement?.dataset.sourceStart
-  if (sourceStart === undefined) return
+  const element = closestSourceElement(target)
+  if (!element) {
+    if (!isPointerInHoveredGutter(event)) clearHovered()
+    return
+  }
+  if (element === hoveredElement) return
+  if (isPointerInHoveredGutter(event)) return
 
-  emit('jumpToOffset', Number.parseInt(sourceStart, 10))
+  hoveredElement = element
+  hoveredGutter.value = computeGutter(element)
 }
 
 function handleLinkClick(event: MouseEvent): void {
@@ -204,6 +382,80 @@ function handleLinkClick(event: MouseEvent): void {
 
   event.preventDefault()
   void desktop.value.shell.openExternal(href)
+}
+
+function handleSelectionChange(): void {
+  const sourceStart = findSelectedSourceStart()
+  if (sourceStart !== null) {
+    rememberedSelectionStart = sourceStart
+    return
+  }
+
+  // Focusing the Command Palette input clears the browser selection before the Command runs.
+  if (props.commandPaletteOpen) return
+  rememberedSelectionStart = null
+}
+
+function handleSourceClick(event: MouseEvent): void {
+  if (!props.sourceNavigationEnabled) return
+  const usesModifier = getShortcutPlatform() === 'mac' ? event.metaKey : event.ctrlKey
+  if (!usesModifier) return
+
+  const target = event.target
+  if (!(target instanceof Node)) return
+
+  const sourceElement = closestSourceElement(target)
+  if (!sourceElement) return
+
+  const targetElement = target instanceof Element ? target : target.parentElement
+  if (targetElement?.closest('a[href], button, input, select, summary, textarea')) return
+
+  const blockStart = readSourceOffset(sourceElement, 'sourceStart')
+  if (blockStart === null) return
+  const safeBlockEnd = readSourceOffset(sourceElement, 'sourceEnd') ?? blockStart
+  event.preventDefault()
+
+  const caretDocument = document as unknown as {
+    caretPositionFromPoint?: (x: number, y: number) => { offset: number; offsetNode: Node } | null
+    caretRangeFromPoint?: (x: number, y: number) => null | Range
+  }
+
+  if (typeof caretDocument.caretPositionFromPoint === 'function') {
+    const position = caretDocument.caretPositionFromPoint(event.clientX, event.clientY)
+    if (position) {
+      handleCaretPosition(
+        position.offsetNode,
+        position.offset,
+        sourceElement,
+        blockStart,
+        safeBlockEnd,
+      )
+      return
+    }
+  }
+
+  if (typeof caretDocument.caretRangeFromPoint === 'function') {
+    const range = caretDocument.caretRangeFromPoint(event.clientX, event.clientY)
+    if (range) {
+      handleCaretPosition(
+        range.startContainer,
+        range.startOffset,
+        sourceElement,
+        blockStart,
+        safeBlockEnd,
+      )
+      return
+    }
+  }
+
+  emit('jumpToOffset', blockStart)
+}
+
+function handleViewportResize(): void {
+  updateActiveGutter()
+  if (hoveredElement) {
+    hoveredGutter.value = computeGutter(hoveredElement)
+  }
 }
 
 function hydrateSourceAnchors(): void {
@@ -282,11 +534,53 @@ function isMatchingElement(entry: MarkdownSourceMapEntry, element: Element): boo
   return false
 }
 
-async function refreshPreview(): Promise<void> {
+function isPointerInHoveredGutter(event: Event): boolean {
+  if (!hoveredElement) return false
+
+  const { clientX, clientY } = event as MouseEvent
+  if (typeof clientX !== 'number' || typeof clientY !== 'number') return false
+
+  const chipRect = previewScrollRef.value
+    ?.querySelector<HTMLElement>('.source-gutter-chip')
+    ?.getBoundingClientRect()
+  const blockRect = hoveredElement.getBoundingClientRect()
+  const top = Math.min(blockRect.top, chipRect?.top ?? blockRect.top)
+  const bottom = Math.max(blockRect.bottom, chipRect?.bottom ?? blockRect.bottom)
+
+  return (
+    clientX >= (chipRect?.left ?? blockRect.left) &&
+    clientX <= blockRect.left &&
+    clientY >= top &&
+    clientY <= bottom
+  )
+}
+
+function readSourceOffset(
+  element: HTMLElement | null,
+  key: 'sourceEnd' | 'sourceStart',
+): null | number {
+  const value = element?.dataset[key]
+  if (value === undefined) return null
+  const offset = Number.parseInt(value, 10)
+  return Number.isNaN(offset) ? null : offset
+}
+
+function refreshPreview(): void {
   activeDiagram.value = null
   copyMessage.value = ''
+  clearCopyFeedback()
+  clearHovered()
+  rememberedSelectionStart = null
   renderKey.value += 1
-  await decoratePreview()
+  void decoratePreview()
+}
+
+function revealSelectionInEditor(): void {
+  if (!props.sourceNavigationEnabled) return
+  const sourceStart =
+    findSelectedSourceStart() ?? rememberedSelectionStart ?? findFirstBlockInViewStart()
+  if (sourceStart === null) return
+  emit('jumpToOffset', sourceStart)
 }
 
 function scrollToSourceOffset(offset: number): void {
@@ -329,25 +623,73 @@ function scrollToSourceOffset(offset: number): void {
   scrollContainer.scrollTop = Math.min(Math.max(targetTop, 0), maxScrollTop)
 }
 
+function showCopyFeedback(button: HTMLButtonElement, text: string): void {
+  button.textContent = text
+  const timer = setTimeout(() => {
+    copyTimers.delete(button)
+    button.textContent = 'Copy'
+  }, COPY_FEEDBACK_DURATION_MS)
+  copyTimers.set(button, timer)
+}
+
+function updateActiveGutter(): void {
+  if (!props.sourceNavigationEnabled) {
+    activeGutter.value = null
+    return
+  }
+
+  const entry = props.sourceMap.find((candidate) => candidate.id === props.activeSourceId)
+  const element = entry ? getSourceElement(entry) : null
+  activeGutter.value = element ? computeGutter(element) : null
+}
+
 onMounted(() => {
+  window.addEventListener('resize', handleViewportResize)
+  document.addEventListener('selectionchange', handleSelectionChange)
+  if (typeof ResizeObserver !== 'undefined' && previewScrollRef.value) {
+    previewResizeObserver = new ResizeObserver(handleViewportResize)
+    previewResizeObserver.observe(previewScrollRef.value)
+  }
   void decoratePreview()
+})
+
+onUnmounted(() => {
+  clearCopyFeedback()
+  previewResizeObserver?.disconnect()
+  previewResizeObserver = null
+  window.removeEventListener('resize', handleViewportResize)
+  document.removeEventListener('selectionchange', handleSelectionChange)
 })
 
 // Render the preview again, with its source anchors, code controls, and diagrams, when the HTML or theme changes.
 watch(
   () => [props.html, props.theme],
-  async () => {
-    await refreshPreview()
+  () => {
+    refreshPreview()
   },
 )
 
-defineExpose({ scrollToSourceOffset })
+watch(
+  () => [props.activeSourceId, props.sourceNavigationEnabled],
+  () => {
+    if (!props.sourceNavigationEnabled) clearHovered()
+    updateActiveGutter()
+  },
+)
+
+defineExpose({ revealSelectionInEditor, scrollToSourceOffset })
 </script>
 
 <template>
   <div class="preview-pane" :class="{ 'source-navigation-enabled': sourceNavigationEnabled }">
-    <span v-if="sourceNavigationEnabled" class="pane-hint">Double-click to jump to source</span>
-    <div ref="previewScroll" class="preview-scroll">
+    <div
+      ref="previewScroll"
+      class="preview-scroll"
+      @mouseleave="clearHovered"
+      @mouseover="handleHoverEvent"
+      @pointerleave="clearHovered"
+      @pointermove="handleHoverEvent"
+    >
       <!-- eslint-disable vue/no-v-html -->
       <div
         :key="renderKey"
@@ -355,9 +697,36 @@ defineExpose({ scrollToSourceOffset })
         class="rendered-md markdown-document markdown-document-theme--app"
         :class="{ 'show-code-line-numbers': codeLineNumbers }"
         @click="handleClick"
-        @dblclick="handleDoubleClick"
         v-html="sanitizedHtml"
       ></div>
+      <template v-if="sourceNavigationEnabled">
+        <div
+          v-if="activeGutter"
+          class="source-gutter-bar source-gutter-bar--active"
+          :style="activeGutter.barStyle"
+          :data-active-source-id="activeGutter.sourceId"
+          aria-hidden="true"
+        ></div>
+        <template v-if="hoveredGutter">
+          <div
+            class="source-gutter-bar source-gutter-bar--hover"
+            :style="hoveredGutter.barStyle"
+            :data-hover-source-id="hoveredGutter.sourceId"
+            aria-hidden="true"
+          ></div>
+          <button
+            class="source-gutter-chip"
+            :style="hoveredGutter.chipStyle"
+            :aria-label="hoveredGutter.label"
+            :title="hoveredGutter.label"
+            tabindex="-1"
+            type="button"
+            @click="handleChipClick"
+          >
+            {{ hoveredGutter.lineLabel }}
+          </button>
+        </template>
+      </template>
     </div>
     <p class="visually-hidden" role="status">{{ copyMessage }}</p>
     <p v-if="notice" class="preview-notice" role="alert">{{ notice }}</p>
@@ -385,20 +754,6 @@ defineExpose({ scrollToSourceOffset })
   container-type: inline-size;
 }
 
-.pane-hint {
-  position: absolute;
-  z-index: 2;
-  top: 10px;
-  right: 14px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--text-muted);
-  font-size: var(--font-size-ui-caption);
-  pointer-events: none;
-}
-
 .preview-notice {
   position: absolute;
   z-index: 2;
@@ -414,20 +769,53 @@ defineExpose({ scrollToSourceOffset })
 }
 
 .source-navigation-enabled .rendered-md :deep(.preview-source-target) {
-  cursor: pointer;
-}
-
-.source-navigation-enabled .rendered-md :deep(.preview-source-target:hover) {
-  outline: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent);
-  outline-offset: 3px;
-  border-radius: 3px;
+  cursor: text;
 }
 
 .preview-scroll {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: clamp(20px, 4cqi, 36px) clamp(16px, 5cqi, 48px);
   background: var(--surface);
+}
+
+.source-navigation-enabled .preview-scroll {
+  padding-left: 48px;
+}
+
+.source-gutter-bar {
+  position: absolute;
+  z-index: 2;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.source-gutter-bar--active {
+  opacity: 0.45;
+}
+
+.source-gutter-chip {
+  position: absolute;
+  z-index: 3;
+  transform: translateX(-100%);
+  padding: 0 1px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: var(--font-size-ui-caption);
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.source-gutter-chip:hover,
+.source-gutter-chip:focus-visible {
+  background: var(--accent-light);
 }
 
 .rendered-md {
@@ -548,10 +936,6 @@ defineExpose({ scrollToSourceOffset })
 }
 
 @media (max-width: 700px) {
-  .pane-hint {
-    display: none;
-  }
-
   .preview-scroll {
     padding: 20px var(--app-gutter) 32px;
   }

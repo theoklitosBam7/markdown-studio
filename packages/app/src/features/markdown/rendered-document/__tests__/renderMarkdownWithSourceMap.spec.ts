@@ -31,6 +31,7 @@ describe('renderMarkdownWithSourceMap', () => {
       'heading',
       'paragraph',
       'blockquote',
+      'paragraph',
       'list_item',
       'list_item',
       'table',
@@ -39,12 +40,44 @@ describe('renderMarkdownWithSourceMap', () => {
     ])
     expect(sourceMap[0]).toMatchObject({ start: 0, type: 'heading' })
     expect(sourceMap[1]?.start).toBe(content.indexOf('Paragraph text'))
-    expect(sourceMap[3]?.start).toBe(content.indexOf('- First'))
-    expect(sourceMap[4]?.start).toBe(content.indexOf('- Second'))
-    expect(sourceMap[6]?.start).toBe(content.indexOf('```js'))
+    expect(sourceMap[3]?.start).toBe(content.indexOf('> Quote'))
+    expect(sourceMap[4]?.start).toBe(content.indexOf('- First'))
+    expect(sourceMap[5]?.start).toBe(content.indexOf('- Second'))
+    expect(sourceMap[7]?.start).toBe(content.indexOf('```js'))
     expect(html).toContain('data-source-start="0"')
-    expect(html).toContain('<li id="markdown-source-block-3" data-source-id=')
-    expect(html).toContain('<table id="markdown-source-block-5" data-source-id=')
+    expect(html).toContain('<li id="markdown-source-block-4" data-source-id=')
+    expect(html).toContain('<table id="markdown-source-block-6" data-source-id=')
+  })
+
+  it('anchors nested list items and blockquote content on their own source lines', () => {
+    const content = [
+      '> Quote paragraph',
+      '>',
+      '> - item one',
+      '>   - nested item',
+      '>',
+      '> Second paragraph',
+      '',
+      '- top',
+      '  - nested',
+      '    continued',
+      '',
+      '- second',
+    ].join('\n')
+
+    const { html, sourceMap } = renderMarkdownWithSourceMap(content)
+
+    const byText = new Map(sourceMap.map((entry) => [content.slice(entry.start, entry.end), entry]))
+    expect(byText.has('> Quote paragraph')).toBe(true)
+    expect(byText.has('> - item one\n>   - nested item')).toBe(true)
+    expect(byText.has('>   - nested item')).toBe(true)
+    expect(byText.has('> Second paragraph')).toBe(true)
+    expect(byText.has('- top\n  - nested\n    continued\n')).toBe(true)
+    expect(byText.has('  - nested\n    continued')).toBe(true)
+    expect(byText.has('- second')).toBe(true)
+    expect(html).toContain('<p id="markdown-source-block-1"')
+    expect(html).toContain('<li id="markdown-source-block-3"')
+    expect(html).toContain('<li id="markdown-source-block-7"')
   })
 
   it('exposes heading depth and text for the document outline', () => {

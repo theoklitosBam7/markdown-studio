@@ -203,6 +203,20 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 
 Simply start typing in the editor pane. The preview pane updates automatically as you write.
 
+### Navigating from the Live Preview to source
+
+In Split mode, point at a rendered block to show its source gutter. A 2 px accent bar appears in the left margin of that block, with a line chip such as `L12` at the top. Select the chip to move the editor caret to the start of the block. The chip tooltip names the line and shows the exact-jump gesture.
+
+Hold Cmd and click on macOS, or hold Ctrl and click on Windows and Linux, to jump to the word you clicked. Markdown Studio selects the matching word in the editor and flashes it briefly. If the target has no matching word, it moves the caret to the start of the block.
+
+Double-click stays with the browser: it selects the word under the pointer and does not move focus to the editor.
+
+While you edit, the dimmed gutter bar marks the block that holds the editor caret. Nested list items, list items inside blockquotes, and paragraphs inside blockquotes have their own source anchors.
+
+To reveal the Live Preview selection from the keyboard, run **Reveal Live Preview Selection in Editor** from the Command Palette, or press `Cmd+Shift+L` on macOS or `Ctrl+Shift+L` on Windows and Linux. With no Live Preview selection, it reveals the first block in view. The Command is available in the Command Palette and the Keyboard Shortcuts help.
+
+The line chip is not a Tab stop. Source Navigation is available in Split mode on desktop-width viewports only. Exports do not include gutters, chips, or source attributes.
+
 ### Switching View Modes
 
 Click the view toggle buttons to switch between:

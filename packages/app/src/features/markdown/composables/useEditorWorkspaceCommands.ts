@@ -15,6 +15,7 @@ const HTML_PREVIEW_EXCLUDED_COMMANDS = new Set([
   'workspace:editor:insertTable',
   'workspace:examples:open',
   'workspace:preview:codeLineNumbers',
+  'workspace:preview:revealSelection',
 ])
 
 export function useEditorWorkspaceCommands(
@@ -33,6 +34,7 @@ export function useEditorWorkspaceCommands(
     const isFolderBrowserAvailable = state.isFolderBrowserAvailable.value
     const documentKind = state.documentKind.value
     const codeLineNumbers = workspace.preview.codeLineNumbers.preferredValue.value
+    const canRevealSource = viewMode === 'split'
 
     const commands: EditorWorkspaceCommand[] = [
       {
@@ -235,6 +237,17 @@ export function useEditorWorkspaceCommands(
         title: codeLineNumbers
           ? 'Hide Code Line Numbers in Live Preview'
           : 'Show Code Line Numbers in Live Preview',
+      },
+      {
+        disabledReason: canRevealSource
+          ? null
+          : 'Reveal Live Preview selection is available in Split mode.',
+        group: 'Editor',
+        id: 'workspace:preview:revealSelection',
+        keywords: ['source', 'preview', 'reveal', 'selection', 'jump', 'editor'],
+        run: workspace.preview.revealSelectionInEditor,
+        shortcut: ['Mod', 'Shift', 'L'],
+        title: 'Reveal Live Preview Selection in Editor',
       },
       {
         disabledReason: null,
