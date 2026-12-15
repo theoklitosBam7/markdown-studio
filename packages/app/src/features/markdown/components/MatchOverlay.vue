@@ -2,9 +2,11 @@
 import { computed, useTemplateRef } from 'vue'
 
 import type { FindMatch } from '../types'
+import type { SourceRange } from '../utils/sourceNavigation'
 
 interface MatchSegment {
   active: boolean
+  flash: boolean
   highlighted: boolean
   text: string
 }
@@ -12,6 +14,7 @@ interface MatchSegment {
 interface Props {
   activeMatchIndex: number
   content: string
+  flashRange?: null | SourceRange
   matches: FindMatch[]
   scrollbarWidth?: number
   scrollLeft?: number
@@ -19,6 +22,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  flashRange: null,
   scrollbarWidth: 0,
   scrollLeft: 0,
   scrollTop: 0,
@@ -29,28 +33,45 @@ defineExpose({ contentElement })
 
 const lines = computed(() => {
   const nextSegments: MatchSegment[] = []
+  const highlights = [
+    ...props.matches.map((match, index) => ({
+      active: index === props.activeMatchIndex,
+      end: match.end,
+      flash: false,
+      start: match.index,
+    })),
+    ...(props.flashRange
+      ? [{ active: false, end: props.flashRange.end, flash: true, start: props.flashRange.start }]
+      : []),
+  ].sort((first, second) => first.start - second.start)
   let cursor = 0
 
-  for (const [index, match] of props.matches.entries()) {
-    if (cursor < match.index) {
+  for (const highlight of highlights) {
+    const start = Math.max(highlight.start, cursor)
+    const end = Math.max(highlight.end, start)
+    if (cursor < start) {
       nextSegments.push({
         active: false,
+        flash: false,
         highlighted: false,
-        text: props.content.slice(cursor, match.index),
+        text: props.content.slice(cursor, start),
       })
     }
-
-    nextSegments.push({
-      active: index === props.activeMatchIndex,
-      highlighted: true,
-      text: props.content.slice(match.index, match.end),
-    })
-    cursor = match.end
+    if (end > start) {
+      nextSegments.push({
+        active: highlight.active,
+        flash: highlight.flash,
+        highlighted: true,
+        text: props.content.slice(start, end),
+      })
+    }
+    cursor = end
   }
 
   if (cursor < props.content.length) {
     nextSegments.push({
       active: false,
+      flash: false,
       highlighted: false,
       text: props.content.slice(cursor),
     })
@@ -78,7 +99,13 @@ const lines = computed(() => {
         <template v-for="(segment, index) in segments" :key="index">
           <mark
             v-if="segment.highlighted"
-            :class="['match-overlay__mark', { 'match-overlay__mark--active': segment.active }]"
+            :class="[
+              'match-overlay__mark',
+              {
+                'match-overlay__mark--active': segment.active,
+                'match-overlay__mark--flash': segment.flash,
+              },
+            ]"
             >{{ segment.text }}</mark
           >
           <span v-else class="match-overlay__text">{{ segment.text }}</span>
@@ -118,5 +145,21 @@ const lines = computed(() => {
 
 .match-overlay__mark--active {
   background: var(--find-match-active-bg);
+}
+
+.match-overlay__mark--flash {
+  background: var(--accent-light);
+  /* Keep in sync with FLASH_DURATION_MS in EditorPane.vue. */
+  animation: source-navigation-flash 700ms ease-out;
+}
+
+@keyframes source-navigation-flash {
+  from {
+    background: var(--accent-mid);
+  }
+
+  to {
+    background: var(--accent-light);
+  }
 }
 </style>

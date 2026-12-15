@@ -24,6 +24,7 @@ import type {
  * coupling the controller to a specific UI implementation.
  */
 export interface EditorPaneAdapter {
+  flashSelection(start: number, end: number): void
   focus(): void
   focusAtOffset(offset: number): Promise<void>
   focusFindQuery(): void
@@ -66,6 +67,7 @@ export interface EditorWorkspaceController {
     setTheme(request: ThemeChangeRequest): Promise<void>
     setViewMode(mode: ViewMode): void
     syncPreviewToEditorPosition(payload?: EditorScrollPayload | null): void
+    updateCaretOffset(offset: number): void
     updateContent(value: string): void
   }
   examples: {
@@ -85,6 +87,7 @@ export interface EditorWorkspaceController {
   preview: {
     codeLineNumbers: WorkspaceLayoutPreference<boolean>
     jumpToOffset(offset: number, end?: number): Promise<void>
+    revealSelectionInEditor(): void
   }
   state: EditorWorkspaceState
   system: {
@@ -145,6 +148,7 @@ export interface EditorWorkspaceFoldersApi {
  */
 export interface EditorWorkspaceState {
   activeOutlineHeadingId: ComputedRef<null | string>
+  activeSourceId: ComputedRef<null | string>
   availableModes: ComputedRef<ViewMode[]>
   bannerStatus: Readonly<Ref<'up-to-date' | 'update-available'>>
   bodyClasses: ComputedRef<Record<string, boolean>>
@@ -185,6 +189,7 @@ export interface EditorWorkspaceState {
 }
 
 export interface PreviewPaneAdapter {
+  revealSelectionInEditor(): void
   scrollToSourceOffset(offset: number): void
 }
 

@@ -128,6 +128,7 @@ const { shortcuts } = useShortcuts({
 
 const {
   activeOutlineHeadingId,
+  activeSourceId,
   availableModes,
   bannerStatus,
   bodyClasses,
@@ -178,6 +179,7 @@ watch(
     }
 
     workspace.attach.editor({
+      flashSelection: (start, end) => editorPane.flashSelection(start, end),
       focus: () => editorPane.focus(),
       focusAtOffset: (offset) => editorPane.focusAtOffset(offset),
       focusFindQuery: () => editorPane.focusFindQuery(),
@@ -201,6 +203,7 @@ watch(
     }
 
     workspace.attach.preview({
+      revealSelectionInEditor: () => previewPane.revealSelectionInEditor(),
       scrollToSourceOffset: (offset) => previewPane.scrollToSourceOffset(offset),
     })
   },
@@ -424,6 +427,7 @@ function handleTableInsertionConfirm(): void {
                 :document-path="currentPath"
                 :display-preferences="workspace.display.preferences.value"
                 :find-state="workspace.find.state.value"
+                @caret-change="workspace.editor.updateCaretOffset"
                 @find-action="handleFindAction"
                 @insert-diagram="openDiagramPicker"
                 @scroll="handleEditorScroll"
@@ -433,10 +437,13 @@ function handleTableInsertionConfirm(): void {
             <template #preview>
               <PreviewPane
                 ref="previewPane"
+                :active-source-id="activeSourceId"
                 :code-line-numbers="workspace.preview.codeLineNumbers.preferredValue.value"
+                :command-palette-open="commandPalette.isOpen.value"
                 :notice="workspace.preview.codeLineNumbers.storageError.value"
                 :document-path="currentPath"
                 :html="renderedHtml"
+                :source-content="content"
                 :source-map="sourceMap"
                 :source-navigation-enabled="!isMobile && viewMode === 'split'"
                 :theme="theme"

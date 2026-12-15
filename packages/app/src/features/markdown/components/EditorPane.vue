@@ -15,6 +15,7 @@ import {
 
 import type { EditorFormattingCommand, EditorFormattingStyle } from './EditorFormattingToolbar.vue'
 import type { EditorScrollPayload, EditorWorkspaceFindState } from '../types'
+import type { SourceRange } from '../utils/sourceNavigation'
 
 type FindAction =
   | { type: 'close' }
@@ -55,6 +56,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
+  'caret-change': [offset: number]
   'find-action': [action: FindAction]
   insertDiagram: []
   scroll: [payload: EditorScrollPayload]
@@ -81,7 +83,10 @@ const activeLine = computed(() => {
   const line = getLineAtOffset(activeOffset.value)
   return { height: `${line?.height ?? 0}px`, top: `${(line?.top ?? 0) - scrollTop.value}px` }
 })
+const FLASH_DURATION_MS = 700
 const activeOffset = shallowRef(0)
+const flashRange = shallowRef<null | SourceRange>(null)
+let flashTimeout: ReturnType<typeof setTimeout> | undefined
 const textLayoutStyle = computed(() => ({
   '--editor-column-width':
     props.displayPreferences.writingColumn.kind === 'characters'
@@ -298,6 +303,15 @@ function emitScroll(): void {
   scrollLeft.value = editorRef.value?.scrollLeft ?? 0
   rememberViewport()
   emit('scroll', scrollState)
+}
+
+function flashSelection(start: number, end: number): void {
+  if (flashTimeout !== undefined) clearTimeout(flashTimeout)
+  flashRange.value = { end, start }
+  flashTimeout = setTimeout(() => {
+    flashRange.value = null
+    flashTimeout = undefined
+  }, FLASH_DURATION_MS)
 }
 
 // Expose focus method
@@ -739,6 +753,7 @@ function syncEditorMetrics(): void {
 }
 
 defineExpose({
+  flashSelection,
   focus,
   focusAtOffset,
   focusFindQuery,
@@ -768,9 +783,14 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (flashTimeout !== undefined) clearTimeout(flashTimeout)
   document.removeEventListener('selectionchange', handleDocumentSelectionChange)
   resizeObserver?.disconnect()
   resizeObserver = null
+})
+
+watch(activeOffset, (offset) => {
+  emit('caret-change', offset)
 })
 
 watch(
@@ -854,6 +874,7 @@ watch(
           ref="matchOverlay"
           :active-match-index="findState.activeMatchIndex"
           :content="content"
+          :flash-range="flashRange"
           :matches="findState.isOpen ? findState.matches : []"
           :scrollbar-width="scrollbarWidth"
           :scroll-left="scrollLeft"

@@ -135,7 +135,8 @@ describe('Editor source text layout', () => {
       // Scroll synchronization preserves the source block, not exact Preview pixels.
       expect(firstVisibleBlock($preview[0]!)).to.equal(sourceBlock)
     })
-    cy.contains('.rendered-md h2', 'Section 40').dblclick()
+    cy.contains('.rendered-md h2', 'Section 40').trigger('mouseover')
+    cy.get('.source-gutter-chip').click()
     cy.get<HTMLTextAreaElement>('.editor-pane textarea').should(($editor) => {
       expect($editor[0]?.selectionStart).to.equal(source.indexOf('## Section 40'))
     })
@@ -164,7 +165,8 @@ describe('Editor source text layout', () => {
     replaceSource(source)
     cy.get('.editor-pane textarea').scrollTo('top', { ensureScrollable: false })
     cy.get('.editor-pane textarea').should('have.prop', 'scrollTop', 0)
-    cy.contains('.rendered-md h2', 'Destination').dblclick()
+    cy.contains('.rendered-md h2', 'Destination').trigger('mouseover')
+    cy.get('.source-gutter-chip').click()
     cy.get<HTMLTextAreaElement>('.editor-pane textarea').should(($editor) => {
       expect($editor[0]?.selectionStart).to.equal(source.indexOf('## Destination'))
       expect($editor[0]?.scrollTop).to.be.greaterThan(200)

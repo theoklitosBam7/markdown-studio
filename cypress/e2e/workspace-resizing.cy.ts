@@ -175,7 +175,8 @@ describe('Editor Workspace resizing', () => {
     cy.get('.find-replace-bar__input').type('sentence')
     cy.get('.match-overlay mark').should('have.length', 1)
     cy.get('.find-replace-bar__input').type('{esc}')
-    cy.contains('.rendered-md h2', 'Second').dblclick()
+    cy.contains('.rendered-md h2', 'Second').trigger('mouseover')
+    cy.get('.source-gutter-chip').click()
     cy.get<HTMLTextAreaElement>('.editor-pane textarea').should(($textarea) => {
       expect($textarea[0]?.selectionStart).to.eq(source.indexOf('## Second'))
     })

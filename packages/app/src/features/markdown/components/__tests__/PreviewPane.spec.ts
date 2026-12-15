@@ -212,11 +212,95 @@ describe('PreviewPane', () => {
       expect(wrapper.get('[role="status"]').text()).toBe(
         'Cannot copy code. Check clipboard permissions.',
       )
-
-      await wrapper.get('pre').trigger('dblclick')
-      expect(wrapper.emitted('jumpToOffset')).toEqual([[0]])
     } finally {
       restoreProperty(navigator, 'clipboard', clipboard)
+    }
+  })
+
+  it('changes the Copy button text for success and failure, resets it, and restarts the timer', async () => {
+    vi.useFakeTimers()
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Denied'))
+      .mockResolvedValueOnce(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const rendered = renderPreview({ content: '```ts\nconst answer = 42\n```' })
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+        }),
+      )
+      await flushPromises()
+      const button = wrapper.get('button[aria-label="Copy code"]')
+      const status = () => wrapper.get('[role="status"]').text()
+
+      expect(button.text()).toBe('Copy')
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.text()).toBe('Copied')
+      expect(status()).toBe('Code copied')
+
+      vi.advanceTimersByTime(1999)
+      await nextTick()
+      expect(button.text()).toBe('Copied')
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(button.text()).toBe('Copy')
+
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.text()).toBe('Copy failed')
+      expect(status()).toBe('Cannot copy code. Check clipboard permissions.')
+
+      vi.advanceTimersByTime(1500)
+      await nextTick()
+      expect(button.text()).toBe('Copy failed')
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.text()).toBe('Copied')
+      vi.advanceTimersByTime(1000)
+      await nextTick()
+      expect(button.text()).toBe('Copied')
+      vi.advanceTimersByTime(1000)
+      await nextTick()
+      expect(button.text()).toBe('Copy')
+    } finally {
+      restoreProperty(navigator, 'clipboard', clipboard)
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears the Copy feedback timer when the preview changes', async () => {
+    vi.useFakeTimers()
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const rendered = renderPreview({ content: '```ts\nconst answer = 42\n```' })
+    try {
+      const wrapper = trackMountedWrapper(
+        mount(PreviewPane, {
+          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+        }),
+      )
+      await flushPromises()
+      const oldButton = wrapper.get('button[aria-label="Copy code"]')
+      await oldButton.trigger('click')
+      await flushPromises()
+      expect(oldButton.text()).toBe('Copied')
+
+      await wrapper.setProps({
+        html: renderPreview({ content: '```ts\nconst next = 1\n```' }).bodyHtml,
+      })
+      await flushPromises()
+      expect(oldButton.text()).toBe('Copy')
+      expect(wrapper.get('button[aria-label="Copy code"]').text()).toBe('Copy')
+      expect(writeText).toHaveBeenCalledTimes(1)
+    } finally {
+      restoreProperty(navigator, 'clipboard', clipboard)
+      vi.useRealTimers()
     }
   })
 
@@ -292,35 +376,205 @@ describe('PreviewPane', () => {
     expect(wrapper.get('[data-source-id="block-1"]').classes()).toContain('preview-source-target')
   })
 
-  it('shows a floating Source Navigation hint without a pane header', () => {
+  it('shows no floating Source Navigation hint or pane header', () => {
     const wrapper = mount(PreviewPane, {
       props: {
         html: '<p>Hello</p>',
         sourceMap: [],
         theme: 'light',
-        wordCount: 1,
       },
     })
 
     expect(wrapper.find('.pane-header').exists()).toBe(false)
-    expect(wrapper.get('.pane-hint').text()).toBe('Double-click to jump to source')
+    expect(wrapper.find('.pane-hint').exists()).toBe(false)
     expect(wrapper.find('.line-count').exists()).toBe(false)
   })
 
-  it('emits the matching source offset when preview content is double clicked', async () => {
-    const wrapper = mount(PreviewPane, {
-      props: {
-        html: '<p data-source-id="block-1" data-source-start="12" data-source-end="24">Hello</p>',
-        sourceMap: [{ end: 24, id: 'block-1', start: 12, type: 'paragraph' }],
-        theme: 'light',
-        wordCount: 1,
-      },
-    })
-
+  it('shows the gutter and line chip for the innermost hovered block and jumps to its line on click', async () => {
+    const content = ['> Quote paragraph', '>', '> - Nested item'].join('\n')
+    const rendered = renderPreview({ content })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: rendered.bodyHtml,
+          sourceContent: content,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
     await nextTick()
-    await wrapper.get('[data-source-id="block-1"]').trigger('dblclick')
 
-    expect(wrapper.emitted('jumpToOffset')).toEqual([[12]])
+    const blockquote = wrapper.get('.rendered-md blockquote').element as HTMLElement
+    const nestedItem = wrapper.get('.rendered-md li').element as HTMLElement
+    await wrapper.get('.rendered-md li').trigger('mouseover')
+
+    expect(wrapper.findAll('.source-gutter-bar--hover')).toHaveLength(1)
+    expect(wrapper.find('.source-gutter-chip').attributes('title')).toBe(
+      'Jump to source, line 3 (⌘-click or Ctrl-click text to jump to the exact position)',
+    )
+    expect(wrapper.find('.source-gutter-chip').attributes('aria-label')).toBe(
+      'Jump to source, line 3 (⌘-click or Ctrl-click text to jump to the exact position)',
+    )
+    expect(wrapper.find('.source-gutter-chip').text()).toBe('L3')
+    expect(wrapper.find('.source-gutter-chip').attributes('tabindex')).toBe('-1')
+    expect(wrapper.find('.source-gutter-bar--hover').attributes('data-hover-source-id')).toBe(
+      nestedItem.dataset.sourceId,
+    )
+    expect(wrapper.find('.source-gutter-bar--hover').attributes('data-hover-source-id')).not.toBe(
+      blockquote.dataset.sourceId,
+    )
+
+    await wrapper.get('.source-gutter-chip').trigger('click')
+    expect(wrapper.emitted('jumpToOffset')).toEqual([[Number(nestedItem.dataset.sourceStart)]])
+
+    await wrapper.get('.preview-scroll').trigger('mouseleave')
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(false)
+  })
+
+  it('keeps the gutter while the pointer crosses its margin', async () => {
+    const rendered = renderPreview({ content: 'Paragraph text' })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+      }),
+    )
+    await flushPromises()
+    await nextTick()
+
+    await wrapper.get('.rendered-md p').trigger('mouseover')
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(true)
+
+    const scroll = wrapper.get('.preview-scroll').element
+    scroll.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 0, clientY: 0 }))
+    await nextTick()
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(true)
+
+    scroll.dispatchEvent(
+      new MouseEvent('pointermove', { bubbles: true, clientX: -10, clientY: -10 }),
+    )
+    await nextTick()
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(false)
+  })
+
+  it('resolves a modifier-click word in the source and keeps double-click native', async () => {
+    const content = 'alpha beta gamma'
+    const rendered = renderPreview({ content })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: rendered.bodyHtml,
+          sourceContent: content,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+    await nextTick()
+
+    const paragraph = wrapper.get('.rendered-md p').element as HTMLElement
+    const caretPosition = Object.getOwnPropertyDescriptor(document, 'caretPositionFromPoint')
+    Object.defineProperty(document, 'caretPositionFromPoint', {
+      configurable: true,
+      value: () => ({ offset: 7, offsetNode: paragraph.firstChild }),
+    })
+    try {
+      const modifier = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+        ? { metaKey: true }
+        : { ctrlKey: true }
+      await wrapper
+        .get('.rendered-md p')
+        .trigger('click', { clientX: 10, clientY: 10, ...modifier })
+      expect(wrapper.emitted('jumpToOffset')).toEqual([
+        [content.indexOf('beta'), content.indexOf('beta') + 'beta'.length],
+      ])
+
+      await wrapper.get('.rendered-md p').trigger('dblclick')
+      expect(wrapper.emitted('jumpToOffset')).toHaveLength(1)
+    } finally {
+      restoreProperty(document, 'caretPositionFromPoint', caretPosition)
+    }
+  })
+
+  it('highlights the active caret block and hides source indicators when disabled', async () => {
+    const content = '# Heading\n\nFirst paragraph\n\nSecond paragraph'
+    const rendered = renderPreview({ content })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          activeSourceId: rendered.sourceMap[2]?.id ?? null,
+          html: rendered.bodyHtml,
+          sourceContent: content,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.get('.source-gutter-bar--active').attributes('data-active-source-id')).toBe(
+      rendered.sourceMap[2]?.id,
+    )
+
+    await wrapper.setProps({ activeSourceId: rendered.sourceMap[1]?.id ?? null })
+    await nextTick()
+    expect(wrapper.get('.source-gutter-bar--active').attributes('data-active-source-id')).toBe(
+      rendered.sourceMap[1]?.id,
+    )
+
+    await wrapper.findAll('.rendered-md p')[0]!.trigger('mouseover')
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(true)
+
+    await wrapper.setProps({ sourceNavigationEnabled: false })
+    await nextTick()
+    expect(wrapper.find('.source-gutter-bar--active').exists()).toBe(false)
+    expect(wrapper.find('.source-gutter-bar--hover').exists()).toBe(false)
+    expect(wrapper.find('.source-gutter-chip').exists()).toBe(false)
+  })
+
+  it('reveals the selected block or the first block in view in the editor', async () => {
+    const content = '# Heading\n\nFirst paragraph\n\nSecond paragraph'
+    const rendered = renderPreview({ content })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: rendered.bodyHtml,
+          sourceContent: content,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+    await nextTick()
+
+    const paragraphs = wrapper.findAll('.rendered-md p')
+    const selection = window.getSelection()
+    const range = document.createRange()
+    range.selectNodeContents(paragraphs[1]!.element)
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    try {
+      wrapper.vm.revealSelectionInEditor()
+      expect(wrapper.emitted('jumpToOffset')).toEqual([
+        [Number((paragraphs[1]!.element as HTMLElement).dataset.sourceStart)],
+      ])
+    } finally {
+      selection?.removeAllRanges()
+    }
+
+    wrapper.vm.revealSelectionInEditor()
+    expect(wrapper.emitted('jumpToOffset')?.at(-1)).toEqual([
+      Number((wrapper.get('.rendered-md h1').element as HTMLElement).dataset.sourceStart),
+    ])
   })
 
   it('requests source replacements when task list checkboxes are clicked', async () => {

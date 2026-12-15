@@ -201,7 +201,7 @@ describe('Rendered Markdown Document', () => {
 
   it('renders export html without editor source markers', async () => {
     const rendered = await renderExport({
-      content: '# Export\n\nBody copy',
+      content: '# Export\n\n> Quoted\n>\n> - Nested item\n\n- Parent\n  - Child\n\nBody copy',
       title: 'Export',
     })
 
@@ -209,6 +209,7 @@ describe('Rendered Markdown Document', () => {
     expect(rendered.bodyHtml).toContain('<h1>Export</h1>')
     expect(rendered.bodyHtml).not.toContain('data-source-start')
     expect(rendered.bodyHtml).not.toContain('markdown-source-')
+    expect(rendered.bodyHtml).not.toContain('source-gutter')
   })
 
   it('keeps code highlighting and language labels through sanitizing', async () => {

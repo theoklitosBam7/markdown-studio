@@ -17,6 +17,11 @@ function clickDocumentAction(ariaLabel: string): void {
   cy.get(`button[aria-label="${ariaLabel}"]`).click()
 }
 
+function enterDocumentContent(content: string): void {
+  cy.get('.editor-pane textarea').clear()
+  cy.get('.editor-pane textarea').type(content, { delay: 0 })
+}
+
 function stubBrowserDownload(
   win: BrowserWindow,
   downloads: { href: string; name: string }[],
@@ -458,15 +463,281 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('button[aria-label="More formatting"]').should('have.attr', 'aria-expanded', 'false')
   })
 
-  it('shows the Source Navigation hint only when Split mode can use it', () => {
+  it('shows the source gutter and line chip only for the innermost hovered block in Split mode', () => {
     cy.viewport(1280, 900)
     cy.visit('/')
+    const content = [
+      '# Title',
+      '',
+      '> Quote paragraph',
+      '>',
+      '> - Nested item',
+      '',
+      'Outer paragraph',
+    ].join('\n')
+    enterDocumentContent(content)
 
-    cy.contains('Double-click to jump to source').should('be.visible')
+    cy.get('.pane-hint').should('not.exist')
+    cy.get('.rendered-md li').first().trigger('mouseover')
+    cy.get('.source-gutter-chip')
+      .should('be.visible')
+      .and('have.text', 'L5')
+      .and(
+        'have.attr',
+        'title',
+        'Jump to source, line 5 (⌘-click or Ctrl-click text to jump to the exact position)',
+      )
+      .and(
+        'have.attr',
+        'aria-label',
+        'Jump to source, line 5 (⌘-click or Ctrl-click text to jump to the exact position)',
+      )
+    cy.get('.source-gutter-bar--hover').should('have.length', 1)
+    cy.get('.rendered-md li')
+      .first()
+      .then(($item) => {
+        const item = $item[0]!
+        cy.get('.source-gutter-bar--hover').should(
+          'have.attr',
+          'data-hover-source-id',
+          item.dataset.sourceId,
+        )
+        expect(item.closest('blockquote')?.dataset.sourceId).not.to.equal(item.dataset.sourceId)
+        cy.get('.source-gutter-chip').then(($chip) => {
+          const chipRect = $chip[0]!.getBoundingClientRect()
+          const itemRect = item.getBoundingClientRect()
+          expect(chipRect.right).to.be.at.most(itemRect.left + 1)
+        })
+      })
+
     cy.get('button[data-mode="preview"]').click()
-    cy.contains('Double-click to jump to source').should('not.exist')
-    cy.get('button[data-mode="split"]').click()
-    cy.contains('Double-click to jump to source').should('be.visible')
+    cy.get('.rendered-md p').first().trigger('mouseover')
+    cy.get('.source-gutter-chip').should('not.exist')
+    cy.get('.source-gutter-bar--active').should('not.exist')
+  })
+
+  it('keeps Source Navigation indicators outside document content at 960 and 1280 widths', () => {
+    for (const width of [960, 1280]) {
+      cy.viewport(width, 900)
+      cy.visit('/')
+      enterDocumentContent(
+        [
+          'Line one',
+          '',
+          'Line two',
+          '',
+          'Line three',
+          '',
+          'Line four',
+          '',
+          'Line five',
+          '',
+          'Line six',
+          '',
+          '# Quarterly engineering review and planning notes',
+          '',
+          'Paragraph text.',
+        ].join('\n'),
+      )
+
+      cy.get('.rendered-md h1').trigger('mouseover')
+      cy.get('.source-gutter-chip').should('be.visible').and('have.text', 'L13')
+      cy.get('.rendered-md h1').then(($heading) => {
+        const heading = $heading[0]!
+        const headingRect = heading.getBoundingClientRect()
+        const scrollRect = heading.closest('.preview-scroll')!.getBoundingClientRect()
+        cy.get('.source-gutter-chip').should(($chip) => {
+          const chipRect = $chip[0]!.getBoundingClientRect()
+          expect(chipRect.left).to.be.at.least(scrollRect.left - 1)
+          expect(chipRect.right).to.be.at.most(headingRect.left + 1)
+        })
+        cy.get('.source-gutter-bar--hover').should(($bar) => {
+          const barRect = $bar[0]!.getBoundingClientRect()
+          expect(barRect.left).to.be.at.least(0)
+          expect(barRect.right).to.be.at.most(headingRect.left + 1)
+        })
+      })
+    }
+  })
+
+  it('jumps to the block start when the line chip is clicked', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    const content = ['# Heading', '', '> Quote', '', 'Second paragraph with words'].join('\n')
+    enterDocumentContent(content)
+
+    cy.get('.rendered-md blockquote p').trigger('mouseover')
+    cy.get('.rendered-md blockquote p').then(($paragraph) => {
+      const blockRect = $paragraph[0]!.getBoundingClientRect()
+      cy.get('.source-gutter-chip').then(($chip) => {
+        const chipRect = $chip[0]!.getBoundingClientRect()
+        cy.get('.preview-scroll').trigger('pointermove', {
+          clientX: (chipRect.right + blockRect.left) / 2,
+          clientY: chipRect.top + chipRect.height / 2,
+        })
+      })
+    })
+    cy.get('.source-gutter-chip').should('be.visible').click()
+
+    cy.get('textarea').should(($textarea) => {
+      const textarea = $textarea[0] as HTMLTextAreaElement
+      expect(textarea.selectionStart).to.equal(content.indexOf('> Quote'))
+      expect(textarea.selectionEnd).to.equal(content.indexOf('> Quote'))
+      expect(textarea.ownerDocument.activeElement).to.equal(textarea)
+    })
+  })
+
+  it('jumps to the clicked word on modifier-click', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    const content = 'Alpha beta gamma delta beta omega'
+    enterDocumentContent(content)
+
+    cy.get('.rendered-md p').then(($paragraph) => {
+      const paragraph = $paragraph[0]!
+      const textNode = paragraph.firstChild!
+      const wordStart = paragraph.textContent!.lastIndexOf('beta')
+      const range = paragraph.ownerDocument.createRange()
+      range.setStart(textNode, wordStart)
+      range.setEnd(textNode, wordStart + 'beta'.length)
+      const wordRect = range.getBoundingClientRect()
+      const paragraphRect = paragraph.getBoundingClientRect()
+      const modifier = Cypress.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+      cy.wrap(paragraph).click(
+        wordRect.left + wordRect.width / 2 - paragraphRect.left,
+        wordRect.top + wordRect.height / 2 - paragraphRect.top,
+        modifier,
+      )
+    })
+
+    cy.get('textarea').should(($textarea) => {
+      const textarea = $textarea[0] as HTMLTextAreaElement
+      expect(textarea.ownerDocument.activeElement).to.equal(textarea)
+      expect(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)).to.equal('beta')
+      expect(textarea.selectionStart).to.equal(content.lastIndexOf('beta'))
+    })
+  })
+
+  it('leaves double-click word selection in the Live Preview and does not move focus', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    const content = 'Selectable words remain in the preview'
+    enterDocumentContent(content)
+
+    cy.get('.rendered-md p').then(($paragraph) => {
+      const paragraph = $paragraph[0]!
+      const doc = paragraph.ownerDocument
+      const win = doc.defaultView as unknown as { dblclickPrevented?: boolean }
+      const textNode = paragraph.firstChild!
+      const wordStart = paragraph.textContent!.indexOf('remain')
+      const range = doc.createRange()
+      range.setStart(textNode, wordStart)
+      range.setEnd(textNode, wordStart + 'remain'.length)
+      const selection = doc.defaultView!.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      doc.addEventListener('dblclick', (event) => {
+        win.dblclickPrevented = event.defaultPrevented
+      })
+    })
+
+    cy.get('.rendered-md p').dblclick()
+
+    cy.window().then((win) => {
+      const selectedText = win.getSelection()?.toString().trim() ?? ''
+      expect(selectedText).to.equal('remain')
+      expect((win as unknown as { dblclickPrevented?: boolean }).dblclickPrevented).to.equal(false)
+    })
+    cy.get('textarea').should(($textarea) => {
+      expect(($textarea[0] as HTMLTextAreaElement).ownerDocument.activeElement).not.to.equal(
+        $textarea[0],
+      )
+    })
+  })
+
+  it('shows the block that holds the editor caret and follows caret movement', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    const content = ['# Heading', '', 'First paragraph', '', 'Second paragraph'].join('\n')
+    enterDocumentContent(content)
+
+    const moveCaret = (offset: number) => {
+      cy.get('textarea').focus()
+      cy.get('textarea').then(($textarea) => {
+        const textarea = $textarea[0] as HTMLTextAreaElement
+        textarea.setSelectionRange(offset, offset)
+        textarea.ownerDocument.dispatchEvent(new Event('selectionchange'))
+      })
+    }
+
+    moveCaret(content.indexOf('Second paragraph'))
+    cy.get('.rendered-md p')
+      .eq(1)
+      .then(($paragraph) => {
+        cy.get('.source-gutter-bar--active').should(
+          'have.attr',
+          'data-active-source-id',
+          $paragraph[0]!.dataset.sourceId,
+        )
+      })
+
+    moveCaret(0)
+    cy.get('.rendered-md h1').then(($heading) => {
+      cy.get('.source-gutter-bar--active').should(
+        'have.attr',
+        'data-active-source-id',
+        $heading[0]!.dataset.sourceId,
+      )
+    })
+  })
+
+  it('reveals the Live Preview selection from the Command Palette and shortcut', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    const content = ['# Heading', '', 'First paragraph', '', 'Second paragraph with words'].join(
+      '\n',
+    )
+    enterDocumentContent(content)
+
+    const selectSecondParagraph = () => {
+      cy.get('.rendered-md p')
+        .eq(1)
+        .then(($paragraph) => {
+          const paragraph = $paragraph[0]!
+          const range = paragraph.ownerDocument.createRange()
+          range.selectNodeContents(paragraph)
+          const selection = paragraph.ownerDocument.defaultView!.getSelection()!
+          selection.removeAllRanges()
+          selection.addRange(range)
+        })
+    }
+
+    selectSecondParagraph()
+    cy.get('body').trigger('keydown', { ctrlKey: true, key: 'k' })
+    cy.get('.command-palette__input').type('reveal')
+    cy.contains('.command-palette__option', 'Reveal Live Preview Selection in Editor').should(
+      'be.visible',
+    )
+    cy.get('.command-palette__input').type('{enter}')
+    cy.get('textarea').should(($textarea) => {
+      const textarea = $textarea[0] as HTMLTextAreaElement
+      expect(textarea.ownerDocument.activeElement).to.equal(textarea)
+      expect(textarea.selectionStart).to.equal(content.indexOf('Second paragraph'))
+    })
+
+    selectSecondParagraph()
+    cy.get('body').trigger('keydown', { ctrlKey: true, key: 'l', shiftKey: true })
+    cy.get('textarea').should(($textarea) => {
+      const textarea = $textarea[0] as HTMLTextAreaElement
+      expect(textarea.ownerDocument.activeElement).to.equal(textarea)
+      expect(textarea.selectionStart).to.equal(content.indexOf('Second paragraph'))
+    })
+
+    cy.get('textarea').blur()
+    cy.get('body').trigger('keydown', { key: '?' })
+    cy.contains('.shortcuts-row__label', 'Reveal Live Preview Selection in Editor').should(
+      'be.visible',
+    )
   })
 
   it('scrolls the command palette results with arrow-key navigation', () => {
@@ -533,28 +804,16 @@ describe('Markdown Studio responsive shell', () => {
     })
   })
 
-  it('focuses the editor at the clicked preview block in split mode', () => {
-    cy.viewport(1280, 900)
-    cy.visit('/')
-
-    cy.contains('.rendered-md h3[data-source-start]', 'Lists').dblclick()
-
-    cy.get('textarea').then(($textarea) => {
-      const textarea = $textarea[0] as HTMLTextAreaElement
-      const targetOffset = textarea.value.indexOf('### Lists')
-
-      expect(textarea.selectionStart).to.equal(targetOffset)
-      expect(textarea.selectionEnd).to.equal(targetOffset)
-      expect(textarea).to.equal(textarea.ownerDocument.activeElement)
-    })
-  })
-
-  it('does not jump back to the editor when preview is the only visible pane', () => {
+  it('does not enable Source Navigation when the Live Preview is the only visible pane', () => {
     cy.viewport('iphone-6')
     cy.visit('/')
     cy.get('.mobile-toolbar-actions [data-mode="preview"]').click()
 
-    cy.get('.rendered-md [data-source-start]').first().dblclick()
+    cy.get('.rendered-md [data-source-start]').first().trigger('mouseover')
+    cy.get('.source-gutter-chip').should('not.exist')
+    cy.get('.source-gutter-bar--active').should('not.exist')
+
+    cy.get('.rendered-md [data-source-start]').first().trigger('dblclick')
 
     cy.get('.preview-pane').should('be.visible')
     cy.get('.editor-pane').should('not.be.visible')

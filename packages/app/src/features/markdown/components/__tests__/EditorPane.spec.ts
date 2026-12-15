@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { marked } from 'marked'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { nextTick } from 'vue'
 
 import type { AppWindow } from '@/browser-window'
 import {
@@ -1082,6 +1083,35 @@ describe('EditorPane', () => {
     expect(textarea.value).toBe('before| table | after')
     expect(execCommandSpy).toHaveBeenCalledWith('insertText', false, '| table |')
     expect(wrapper.emitted('update:content')).toEqual([['before| table | after']])
+  })
+
+  it('flashes a source selection briefly', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountEditorPane({ content: 'alpha beta gamma' })
+
+      wrapper.vm.flashSelection(6, 10)
+      await nextTick()
+
+      expect(wrapper.get('.match-overlay__mark--flash').text()).toBe('beta')
+
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(wrapper.find('.match-overlay__mark--flash').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('emits the caret offset when the editor selection moves', async () => {
+    const wrapper = mountEditorPane({ content: 'line 1\nline 2' })
+    const textarea = wrapper.get('textarea').element as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(9, 9)
+    document.dispatchEvent(new Event('selectionchange'))
+    await nextTick()
+
+    expect(wrapper.emitted('caret-change')?.at(-1)).toEqual([9])
   })
 
   it('does not move focus away from the editor when clicking find controls', async () => {

@@ -8,6 +8,7 @@ import { useTableInsertion } from '../useTableInsertion'
 
 function createEditorAdapter(): EditorPaneAdapter {
   return {
+    flashSelection: vi.fn(),
     focus: vi.fn(),
     focusAtOffset: vi.fn(async () => undefined),
     focusFindQuery: vi.fn(),

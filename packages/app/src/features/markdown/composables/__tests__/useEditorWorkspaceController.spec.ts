@@ -44,6 +44,7 @@ function createDesktopApi(): DesktopApi {
 
 function createEditorAdapter(): EditorPaneAdapter {
   return {
+    flashSelection: vi.fn(),
     focus: vi.fn(),
     focusAtOffset: vi.fn(async () => undefined),
     focusFindQuery: vi.fn(),
@@ -57,6 +58,7 @@ function createEditorAdapter(): EditorPaneAdapter {
 
 function createPreviewAdapter(): PreviewPaneAdapter {
   return {
+    revealSelectionInEditor: vi.fn(),
     scrollToSourceOffset: vi.fn(),
   }
 }
@@ -235,6 +237,57 @@ describe('useEditorWorkspaceController', () => {
     workspace.system.handleViewportResize(640)
     await workspace.preview.jumpToOffset(32)
     expect(editor.focusAtOffset).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+  })
+
+  it('tracks the active source block from the editor caret', async () => {
+    const { workspace, wrapper } = await mountWorkspace()
+    const content = '# Heading\n\nFirst paragraph\n\nSecond paragraph'
+    workspace.editor.updateContent(content)
+    workspace.editor.setViewMode('split')
+
+    const heading = workspace.state.sourceMap.value.find((entry) => entry.type === 'heading')
+    const secondParagraph = workspace.state.sourceMap.value.find(
+      (entry) => entry.start === content.indexOf('Second paragraph'),
+    )
+
+    workspace.editor.updateCaretOffset(content.indexOf('Second paragraph') + 3)
+    expect(workspace.state.activeSourceId.value).toBe(secondParagraph?.id)
+
+    workspace.editor.updateCaretOffset(0)
+    expect(workspace.state.activeSourceId.value).toBe(heading?.id)
+
+    wrapper.unmount()
+  })
+
+  it('selects and flashes a preview word range in the editor', async () => {
+    const { workspace, wrapper } = await mountWorkspace()
+    const editor = createEditorAdapter()
+    workspace.attach.editor(editor)
+    workspace.editor.setViewMode('split')
+
+    await workspace.preview.jumpToOffset(6, 10)
+
+    expect(editor.setSelectionRange).toHaveBeenCalledWith(6, 10, true)
+    expect(editor.flashSelection).toHaveBeenCalledWith(6, 10)
+
+    wrapper.unmount()
+  })
+
+  it('reveals the Live Preview selection in the editor only in Split mode', async () => {
+    const { workspace, wrapper } = await mountWorkspace()
+    const preview = createPreviewAdapter()
+    workspace.attach.preview(preview)
+    workspace.editor.setViewMode('split')
+
+    workspace.preview.revealSelectionInEditor()
+    expect(preview.revealSelectionInEditor).toHaveBeenCalledOnce()
+
+    vi.mocked(preview.revealSelectionInEditor).mockClear()
+    workspace.editor.setViewMode('preview')
+    workspace.preview.revealSelectionInEditor()
+    expect(preview.revealSelectionInEditor).not.toHaveBeenCalled()
 
     wrapper.unmount()
   })
