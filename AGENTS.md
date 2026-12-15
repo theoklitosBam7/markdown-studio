@@ -91,6 +91,7 @@ Run `vpr changeset:validate-scopes` before you open a pull request. It checks th
 
 - Choose a commit scope from `commitlint.config.ts`.
 - Fill the matching template in `.github` for an issue or a pull request, including its evidence section.
+- Attach PR evidence media with `gh pr edit <number> --body-file <file> --attach <path>` or `gh pr comment <number> --attach <path>`. Add `#<alt>` to image paths for alt text; videos take no alt text. Keep evidence files out of the repository; `gh` rewrites local references in the body to uploaded asset URLs.
 - Run the `code-review` skill against the merge base before you open a pull request, and resolve or explicitly accept every finding. Pass [`docs/code-review-reviewer-brief.md`](./docs/code-review-reviewer-brief.md) verbatim to both reviewer sub-agents. The skill's axis brief sets the scope, output shape, and word limit.
 
 ## Core priorities
