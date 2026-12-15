@@ -1,5 +1,42 @@
 # markdown-studio
 
+## 0.13.0
+
+### Minor Changes
+
+- c36690d: Insert a Mermaid diagram from the formatting toolbar or Command Palette.
+  
+  - Choose a flowchart, sequence diagram, entity relationship diagram, state diagram, Gantt chart, or mind map.
+  - Replace the selection or insert at the cursor and edit the selected label.
+  - Undo or redo the insertion in one step.
+- ff18c9f: Fenced code blocks show syntax highlighting, a language label, and a Copy Code control.
+  
+  - Highlight common languages in Live Preview and in HTML and PDF Export, with colors for light and dark themes.
+  - Show the declared language above each fenced code block, and show unknown languages as plain text.
+  - Copy the exact code of a block from Live Preview, with an announcement when the copy succeeds or fails.
+  - Show or hide code line numbers in Live Preview from the Command Palette, and keep the choice after restart.
+- 1615dee: Inspect Mermaid diagrams in an expanded viewer in Live Preview.
+  
+  - Pan and zoom with the pointer or keyboard, fit the diagram to the window, or enter fullscreen where supported.
+  - Copy the Mermaid source, select the matching block in the editor, or download the diagram as SVG.
+- 3c1b016: Redesign Source Navigation in Live Preview with a source gutter and exact word jumps.
+  
+  - Show a source gutter bar and line chip beside the hovered block, and a dimmed bar on the block that holds the editor caret in Split mode.
+  - Jump to the clicked word with Cmd-click or Ctrl-click, and flash the matching word in the editor.
+  - Add the "Reveal Live Preview Selection in Editor" Command with Cmd+Shift+L or Ctrl+Shift+L.
+  - Give nested list items and blockquote content their own source anchors.
+  - Return double-click in Live Preview to native word selection instead of jumping to source.
+
+### Patch Changes
+
+- dec5dc6: Markdown Studio reuses unchanged Mermaid diagrams when you edit a document.
+  
+  - Skip repeated rendering when only the surrounding text changes.
+  - Keep arrows and styles linked to the correct diagram when a document repeats a diagram.
+- 3c1b016: Show visible feedback on the Live Preview Copy button.
+  
+  - Change the Copy button text to Copied or Copy failed for two seconds, then restore Copy.
+
 ## 0.12.3
 
 ### Patch Changes
