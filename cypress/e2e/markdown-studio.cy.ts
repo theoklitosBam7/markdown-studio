@@ -27,6 +27,15 @@ function enterDocumentContent(content: string): void {
   cy.get('.editor-pane textarea').type(content, { delay: 0 })
 }
 
+function setEmulatedMedia(media: '' | 'print'): void {
+  cy.wrap(null).then(() =>
+    Cypress.automation('remote:debugger:protocol', {
+      command: 'Emulation.setEmulatedMedia',
+      params: { media },
+    }),
+  )
+}
+
 function stubBrowserDownload(
   win: BrowserWindow,
   downloads: { href: string; name: string }[],
@@ -153,6 +162,8 @@ function stubBrowserSavePicker(win: BrowserWindow, writes: string[], fileName: s
 }
 
 describe('Markdown Studio responsive shell', () => {
+  afterEach(() => setEmulatedMedia(''))
+
   it('keeps the primary mobile controls visible and usable', () => {
     cy.viewport('iphone-6')
     cy.visit('/')
@@ -450,6 +461,24 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('.export-settings [name="paperSize"]').should('have.value', 'a4')
     cy.get('button[aria-label="Reset export settings"]').click()
     cy.get('.export-settings [name="paperSize"]').should('have.value', 'browser-default')
+  })
+
+  it('fills the printed page width so that the selected side margins apply', () => {
+    // An A4 landscape page is about 1120 px wide, which is wider than the on-screen text column.
+    cy.viewport(1120, 790)
+    setEmulatedMedia('print')
+    cy.visit('/export/print?job=wide', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem(
+          'markdown-studio:print-export:wide',
+          JSON.stringify({ bodyHtml: '<p>Wide page</p>', title: 'Wide' }),
+        )
+        cy.stub(win, 'print').as('printExport')
+      },
+    })
+    cy.get('@printExport').should('have.been.calledOnce')
+
+    cy.get('.print-view__document p').invoke('outerWidth').should('eq', 1120)
   })
 
   it('syncs preview scrolling with the editor in split mode', () => {

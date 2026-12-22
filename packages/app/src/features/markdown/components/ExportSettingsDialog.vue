@@ -204,7 +204,7 @@ function updateTitle(event: Event): void {
         </ul>
       </section>
       <p v-if="session.errorMessage" class="export-settings__error" role="alert">
-        The export failed. {{ session.errorMessage }}
+        {{ session.errorMessage }}
       </p>
       <p v-if="persistenceError" class="export-settings__error" role="alert">
         {{ persistenceError }} Changes apply to this session only.

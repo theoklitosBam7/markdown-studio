@@ -159,9 +159,10 @@ describe('ExportSettingsDialog', () => {
     })
 
     const alerts = wrapper.findAll('[role="alert"]').map((alert) => alert.text())
-    expect(alerts).toHaveLength(2)
-    expect(alerts.join(' ')).toContain('Failed to export PDF: /tmp/a.pdf')
-    expect(alerts.join(' ')).toContain('Could not save export settings.')
+    expect(alerts).toEqual([
+      'Failed to export PDF: /tmp/a.pdf',
+      'Could not save export settings. Changes apply to this session only.',
+    ])
   })
 
   it.each(['preparing', 'exporting', 'failed'] as const)(

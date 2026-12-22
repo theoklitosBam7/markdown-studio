@@ -190,7 +190,10 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
       updateSession({ diagnostics: rendered.diagnostics, status: 'ready' })
     } catch (error) {
       if (prepared !== preparing) return
-      updateSession({ errorMessage: getErrorMessage(error), status: 'failed' })
+      updateSession({
+        errorMessage: `Could not prepare the document. ${getErrorMessage(error)}`,
+        status: 'failed',
+      })
     }
   }
 
