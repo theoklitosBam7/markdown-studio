@@ -332,6 +332,11 @@
 }
 
 @media print {
+  /* The Page Setup margins set the width. The on-screen limit would center a narrower column. */
+  .markdown-document {
+    max-width: none;
+  }
+
   .markdown-document,
   .markdown-document * {
     -webkit-print-color-adjust: exact;

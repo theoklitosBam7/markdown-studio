@@ -75,7 +75,7 @@ const exportMenuRef = useTemplateRef<HTMLElement>('exportMenu')
 
 function closeExportMenu(restoreFocus = false): void {
   isExportMenuOpen.value = false
-  if (restoreFocus) void nextTick(() => exportMenuRef.value?.querySelector('button')?.focus())
+  if (restoreFocus) void nextTick(focusExportTrigger)
 }
 
 useEscapeDismiss(isExportMenuOpen, () => closeExportMenu(true))
@@ -107,14 +107,21 @@ function copy(): void {
   emit('copy')
 }
 
+// The dialog returns focus to the element that had it, and the menu item is about to unmount.
 function exportHtml(): void {
+  focusExportTrigger()
   closeExportMenu()
   emit('exportHtml')
 }
 
 function exportPdf(): void {
+  focusExportTrigger()
   closeExportMenu()
   emit('exportPdf')
+}
+
+function focusExportTrigger(): void {
+  exportMenuRef.value?.querySelector('button')?.focus()
 }
 
 function handleThemeChange(payload: ThemeChangeRequest): void {

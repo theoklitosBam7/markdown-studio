@@ -7,12 +7,14 @@ import {
   readPrintJob,
   readPrintJobFromWindowName,
 } from '@/features/markdown/composables/useDocumentExport'
+import { createPageRule } from '@/features/markdown/rendered-document'
 
 const route = useRoute()
 const printRef = useTemplateRef<HTMLElement>('printRoot')
 const bodyHtml = shallowRef('')
 const title = shallowRef('Markdown Export')
 const errorMessage = shallowRef('')
+const pageRule = shallowRef('')
 
 const jobId = typeof route.query.job === 'string' ? route.query.job : null
 let cleanedUp = false
@@ -30,6 +32,7 @@ onMounted(async () => {
   }
 
   bodyHtml.value = payload.bodyHtml
+  pageRule.value = createPageRule(payload.pageSetup)
   title.value = payload.title
   document.title = `${payload.title} - Print`
 
@@ -90,6 +93,7 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 
 <template>
   <main class="print-view markdown-document-theme--light">
+    <component :is="'style'" v-if="pageRule">{{ pageRule }}</component>
     <article v-if="!errorMessage" ref="printRoot" class="print-view__document markdown-document">
       <!-- eslint-disable vue/no-v-html -->
       <div v-html="bodyHtml"></div>

@@ -12,7 +12,11 @@ import type {
   PreviewPaneAdapter,
 } from '@/features/markdown/types'
 
-import { captureVueWarning } from '@/__tests__/testEnvironment'
+import {
+  captureVueWarning,
+  trackMountedWrapper,
+  unmountTrackedWrappers,
+} from '@/__tests__/testEnvironment'
 import { resetPwaStateForTests } from '@/composables/usePwa'
 
 import { resetBrowserDocumentSessionForTests } from '../useDocumentActions'
@@ -120,6 +124,7 @@ describe('useEditorWorkspaceController', () => {
   })
 
   afterEach(() => {
+    unmountTrackedWrappers()
     resetBrowserDocumentSessionForTests()
     resetPwaStateForTests()
     appWindow.desktop = originalDesktop
@@ -770,6 +775,51 @@ describe('useEditorWorkspaceController', () => {
     expect(removeDesktopCommandListener).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['document:exportHtml', 'document:exportPdf'] as const)(
+    'keeps the open Export settings when the desktop menu sends %s',
+    async (command) => {
+      appWindow.desktop = createDesktopApi()
+      const { workspace, wrapper } = await mountWorkspace()
+      trackMountedWrapper(wrapper)
+      await flushPromises()
+      await workspace.export.pdf()
+      workspace.export.setTitle('Typed title')
+
+      await workspace.document.handleAppCommand(command)
+
+      expect(workspace.export.session.value).toMatchObject({
+        format: 'pdf',
+        status: 'ready',
+        title: 'Typed title',
+      })
+    },
+  )
+
+  it.each(['html', 'pdf'] as const)(
+    'opens the Export settings from the desktop menu and exports %s only after confirmation',
+    async (format) => {
+      appWindow.desktop = createDesktopApi()
+      const { exportHtml, exportPdf } = appWindow.desktop.exports
+      const { workspace, wrapper } = await mountWorkspace()
+      trackMountedWrapper(wrapper)
+      await flushPromises()
+      workspace.editor.updateContent('# Notes')
+
+      await workspace.document.handleAppCommand(
+        format === 'html' ? 'document:exportHtml' : 'document:exportPdf',
+      )
+
+      expect(workspace.export.session.value).toMatchObject({ format, status: 'ready' })
+      expect(exportHtml).not.toHaveBeenCalled()
+      expect(exportPdf).not.toHaveBeenCalled()
+
+      await workspace.export.confirm()
+
+      expect(exportHtml).toHaveBeenCalledTimes(format === 'html' ? 1 : 0)
+      expect(exportPdf).toHaveBeenCalledTimes(format === 'pdf' ? 1 : 0)
+    },
+  )
+
   it.each([
     { expectedMode: 'split', initialMode: 'split', width: 1280 },
     { expectedMode: 'editor', initialMode: 'editor', width: 1280 },
@@ -786,7 +836,6 @@ describe('useEditorWorkspaceController', () => {
         path: '/tmp/page.html',
       })
       const save = appWindow.desktop.documents.save
-      const exportHtml = appWindow.desktop.exports.exportHtml
 
       const { workspace, wrapper } = await mountWorkspace()
       await flushPromises()
@@ -806,7 +855,7 @@ describe('useEditorWorkspaceController', () => {
       await workspace.editor.insertTable()
 
       expect(save).not.toHaveBeenCalled()
-      expect(exportHtml).not.toHaveBeenCalled()
+      expect(workspace.export.session.value).toBeNull()
       expect(workspace.find.state.value.isOpen).toBe(false)
       expect(workspace.state.isTableDimensionPickerOpen.value).toBe(false)
 

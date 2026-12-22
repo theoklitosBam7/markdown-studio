@@ -10,6 +10,7 @@ import CommandPalette from '@/features/markdown/components/CommandPalette.vue'
 import DiagramPicker from '@/features/markdown/components/DiagramPicker.vue'
 import EditorPane from '@/features/markdown/components/EditorPane.vue'
 import EditorDisplaySettings from '@/features/markdown/components/EditorDisplaySettings.vue'
+import ExportSettingsDialog from '@/features/markdown/components/ExportSettingsDialog.vue'
 import ExamplesModal from '@/features/markdown/components/ExamplesModal.vue'
 import FolderSidebar from '@/features/markdown/components/FolderSidebar.vue'
 import OutlineSidebar from '@/features/markdown/components/OutlineSidebar.vue'
@@ -41,6 +42,13 @@ const isClearConfirmOpen = shallowRef(false)
 watch(commandPalette.isOpen, (open) => {
   if (open && document.activeElement instanceof HTMLElement) {
     paletteInitiator = document.activeElement
+  }
+})
+
+// The palette closes without restoring focus, so the dialog would return it to a removed input.
+watch(workspace.export.session, (session, previous) => {
+  if (session && !previous && document.activeElement?.closest('.command-palette')) {
+    paletteInitiator?.focus()
   }
 })
 
@@ -119,6 +127,7 @@ const isOverlayOpen = () =>
   commandPalette.isOpen.value ||
   isEditorDisplayOpen.value ||
   isDiagramPickerOpen.value ||
+  workspace.export.session.value !== null ||
   workspace.state.isTableDimensionPickerOpen.value
 
 const { shortcuts } = useShortcuts({
@@ -144,6 +153,7 @@ const {
   folderNodes,
   homebrewUpgradeCommand,
   isCopied,
+  isDesktop,
   isDirty,
   isExamplesModalOpen,
   isFolderBrowserAvailable,
@@ -475,6 +485,18 @@ function handleTableInsertionConfirm(): void {
       :is-open="isExamplesModalOpen"
       @close="workspace.examples.close"
       @select="workspace.document.loadExample"
+    />
+
+    <ExportSettingsDialog
+      :is-desktop="isDesktop"
+      :page-setup="workspace.export.preferences.pageSetup.value"
+      :persistence-error="workspace.export.preferences.persistenceError.value"
+      :session="workspace.export.session.value"
+      @cancel="workspace.export.cancel"
+      @confirm="workspace.export.confirm"
+      @reset="workspace.export.reset"
+      @update-page-setup="workspace.export.preferences.updatePageSetup"
+      @update-title="workspace.export.setTitle"
     />
 
     <EditorDisplaySettings
