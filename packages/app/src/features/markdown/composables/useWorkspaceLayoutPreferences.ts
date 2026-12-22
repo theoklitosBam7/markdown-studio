@@ -1,6 +1,8 @@
 import { readonly, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
 
+import { isExpectedStorageError } from '@/utils/storageError'
+
 export interface WorkspaceLayoutPreference<T = number> {
   commit(value: T): void
   preferredValue: Readonly<ShallowRef<T>>
@@ -43,13 +45,6 @@ export function useWorkspaceSplitPreference(): WorkspaceLayoutPreference {
     readErrorMessage: 'Could not restore the editor and Live Preview widths.',
     writeErrorMessage: 'Could not save the editor and Live Preview widths.',
   })
-}
-
-function isExpectedStorageError(error: unknown): error is DOMException {
-  return (
-    error instanceof DOMException &&
-    (error.name === 'SecurityError' || error.name === 'QuotaExceededError')
-  )
 }
 
 function isValidSidebarWidth(value: unknown): value is number {

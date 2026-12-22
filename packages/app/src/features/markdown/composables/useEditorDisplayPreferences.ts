@@ -1,6 +1,8 @@
 import { readonly, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
 
+import { isExpectedStorageError } from '@/utils/storageError'
+
 import {
   DEFAULT_EDITOR_DISPLAY_PREFERENCES,
   type EditorDisplayPreferences,
@@ -77,13 +79,6 @@ function createDefaultPreferences(): MutableEditorDisplayPreferences {
     ...DEFAULT_EDITOR_DISPLAY_PREFERENCES,
     writingColumn: { ...DEFAULT_EDITOR_DISPLAY_PREFERENCES.writingColumn },
   }
-}
-
-function isExpectedStorageError(error: unknown): error is DOMException {
-  return (
-    error instanceof DOMException &&
-    (error.name === 'SecurityError' || error.name === 'QuotaExceededError')
-  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
