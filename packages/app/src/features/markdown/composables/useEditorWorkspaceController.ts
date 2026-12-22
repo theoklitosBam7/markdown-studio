@@ -732,6 +732,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     export: {
       cancel: documentExport.cancel,
       confirm: documentExport.confirm,
+      headerFooterUnavailableReason: documentExport.headerFooterUnavailableReason,
       async html(): Promise<void> {
         if (documentKind.value === 'html') return
         await documentExport.open('html')

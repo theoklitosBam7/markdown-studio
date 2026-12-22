@@ -1,12 +1,17 @@
 import type { DeepReadonly, Ref, ShallowRef } from 'vue'
 
-import { computed, readonly, shallowRef } from 'vue'
+import { computed, readonly, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useDesktop } from '@/composables/useDesktop'
 import { revokeObjectUrlLater } from '@/utils/objectUrl'
 
-import type { ExportFormat, ExportPageSetup, ExportSession } from '../types/exportSettings'
+import type {
+  ExportFormat,
+  ExportPageSetup,
+  ExportPresentation,
+  ExportSession,
+} from '../types/exportSettings'
 
 import {
   buildExportHtml,
@@ -16,11 +21,12 @@ import {
   renderExport,
   resolveDesktopAssetUrls,
 } from '../rendered-document'
-import { parseExportPageSetup } from '../types/exportSettings'
+import { parseExportPageSetup, parseExportPresentation } from '../types/exportSettings'
 import { type ExportPreferences, useExportPreferences } from './useExportPreferences'
 
 interface PreparedExport {
   bodyHtml: string
+  content: string
   currentPath: null | string
   defaultTitle: string
   suggestedPath: string
@@ -29,6 +35,7 @@ interface PreparedExport {
 interface PrintJob {
   bodyHtml: string
   pageSetup: ExportPageSetup
+  presentation: ExportPresentation
   title: string
 }
 
@@ -36,6 +43,7 @@ interface StoredPrintJob {
   bodyHtml?: unknown
   jobId?: unknown
   pageSetup?: unknown
+  presentation?: unknown
   title?: unknown
   type?: unknown
 }
@@ -51,6 +59,7 @@ interface UseDocumentExportReturn {
   cancel: () => void
   canExportPdf: Readonly<Ref<boolean>>
   confirm: () => Promise<void>
+  headerFooterUnavailableReason: Readonly<Ref<string>>
   open: (format: ExportFormat) => Promise<void>
   pdfExportUnavailableReason: Readonly<Ref<string>>
   preferences: ExportPreferences
@@ -155,6 +164,27 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
     () => typeof window !== 'undefined' && pdfExportSupport.value.isSupported,
   )
   const pdfExportUnavailableReason = computed(() => pdfExportSupport.value.unavailableReason)
+  const headerFooterUnavailableReason = computed(() => {
+    // Browsers without this interface ignore the page rules that print the header and footer.
+    if (!desktop.value.isDesktop && !('CSSMarginRule' in window)) {
+      return 'This browser cannot print a header or footer. Use the desktop app, Chrome, or Edge.'
+    }
+    return ''
+  })
+
+  // The table of contents and the diagram colors are part of the rendered body.
+  watch(
+    [
+      () => preferences.presentation.value.theme,
+      () => preferences.presentation.value.hasTableOfContents,
+    ],
+    () => {
+      if (!prepared || session.value?.status === 'exporting') return
+      updateSession({ errorMessage: null, status: 'preparing' })
+      void prepare(prepared)
+    },
+    { flush: 'sync' },
+  )
 
   async function open(format: ExportFormat): Promise<void> {
     // The desktop menu stays active behind the dialog, and a new session would discard the title.
@@ -165,29 +195,44 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
 
     const documentPath = options.currentPath.value ?? options.displayName.value
     // The dialog exports this snapshot, even when a menu command opens another document.
-    const preparing: PreparedExport = {
+    const snapshot: PreparedExport = {
       bodyHtml: '',
+      content: options.content.value,
       currentPath: options.currentPath.value,
       defaultTitle: getDefaultTitle(documentPath),
       suggestedPath: getSuggestedFileName(documentPath, format),
     }
-    prepared = preparing
     session.value = {
       diagnostics: [],
       errorMessage: null,
       format,
+      hasContentsHeadings: true,
       status: 'preparing',
-      title: preparing.defaultTitle,
+      title: snapshot.defaultTitle,
     }
+    await prepare(snapshot)
+  }
+
+  async function prepare(snapshot: PreparedExport): Promise<void> {
+    // Each render gets its own object, so a late render cannot replace a newer one.
+    const preparing: PreparedExport = { ...snapshot }
+    prepared = preparing
 
     try {
+      const { hasTableOfContents, theme } = preferences.presentation.value
       const rendered = await renderExport({
-        content: options.content.value,
+        content: preparing.content,
+        hasTableOfContents,
+        theme,
         title: preparing.defaultTitle,
       })
       if (prepared !== preparing) return
       preparing.bodyHtml = rendered.bodyHtml
-      updateSession({ diagnostics: rendered.diagnostics, status: 'ready' })
+      updateSession({
+        diagnostics: rendered.diagnostics,
+        hasContentsHeadings: rendered.hasContentsHeadings,
+        status: 'ready',
+      })
     } catch (error) {
       if (prepared !== preparing) return
       updateSession({
@@ -234,6 +279,7 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
     cancel,
     canExportPdf,
     confirm,
+    headerFooterUnavailableReason,
     open,
     pdfExportUnavailableReason,
     preferences,
@@ -243,7 +289,11 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
   }
 
   async function exportHtml(source: PreparedExport, title: string): Promise<boolean> {
-    const documentHtml = buildExportHtml({ bodyHtml: source.bodyHtml, title })
+    const documentHtml = buildExportHtml({
+      bodyHtml: source.bodyHtml,
+      theme: preferences.presentation.value.theme,
+      title,
+    })
 
     if (desktop.value.isDesktop) {
       const result = await desktop.value.exports.exportHtml({
@@ -260,11 +310,13 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
 
   async function exportPdf(source: PreparedExport, title: string): Promise<boolean> {
     const pageSetup = preferences.pageSetup.value
+    const presentation = preferences.presentation.value
 
     if (desktop.value.isDesktop) {
       const documentHtml = buildExportHtml({
         bodyHtml: source.bodyHtml,
-        pageRule: createPageRule(pageSetup),
+        pageRule: createPageRule({ pageSetup, presentation, title }),
+        theme: presentation.theme,
         title,
       })
       const result = await desktop.value.exports.exportPdf({
@@ -277,7 +329,7 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
       return result !== null
     }
 
-    openPrintWindow({ bodyHtml: source.bodyHtml, pageSetup, title })
+    openPrintWindow({ bodyHtml: source.bodyHtml, pageSetup, presentation, title })
     return true
   }
 
@@ -344,10 +396,15 @@ function getPrintJobStorageKey(jobId: string): string {
 }
 
 function parsePrintJob(stored: StoredPrintJob): null | PrintJob {
-  const { bodyHtml, pageSetup, title } = stored
+  const { bodyHtml, pageSetup, presentation, title } = stored
   if (typeof bodyHtml !== 'string' || typeof title !== 'string') return null
 
-  return { bodyHtml, pageSetup: parseExportPageSetup(pageSetup, 'web'), title }
+  return {
+    bodyHtml,
+    pageSetup: parseExportPageSetup(pageSetup, 'web'),
+    presentation: parseExportPresentation(presentation),
+    title,
+  }
 }
 
 function persistPrintJob(jobId: string, payload: PrintJob): void {

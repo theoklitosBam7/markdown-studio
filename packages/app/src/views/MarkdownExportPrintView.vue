@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
+
+import type { Theme } from '@/types/editor'
 
 import {
   cleanupPrintJob,
   readPrintJob,
   readPrintJobFromWindowName,
 } from '@/features/markdown/composables/useDocumentExport'
-import { createPageRule } from '@/features/markdown/rendered-document'
+import { createCanvasCss, createPageRule } from '@/features/markdown/rendered-document'
 
 const route = useRoute()
 const printRef = useTemplateRef<HTMLElement>('printRoot')
@@ -15,6 +17,11 @@ const bodyHtml = shallowRef('')
 const title = shallowRef('Markdown Export')
 const errorMessage = shallowRef('')
 const pageRule = shallowRef('')
+const theme = shallowRef<Theme>('light')
+// The app fades its background color, and the browser could print a color from the fade.
+const pageCss = computed(() =>
+  [createCanvasCss(theme.value), 'body { transition: none; }', pageRule.value].join('\n'),
+)
 
 const jobId = typeof route.query.job === 'string' ? route.query.job : null
 let cleanedUp = false
@@ -32,7 +39,8 @@ onMounted(async () => {
   }
 
   bodyHtml.value = payload.bodyHtml
-  pageRule.value = createPageRule(payload.pageSetup)
+  pageRule.value = createPageRule(payload)
+  theme.value = payload.presentation.theme
   title.value = payload.title
   document.title = `${payload.title} - Print`
 
@@ -92,12 +100,16 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 </script>
 
 <template>
-  <main class="print-view markdown-document-theme--light">
-    <component :is="'style'" v-if="pageRule">{{ pageRule }}</component>
-    <article v-if="!errorMessage" ref="printRoot" class="print-view__document markdown-document">
-      <!-- eslint-disable vue/no-v-html -->
-      <div v-html="bodyHtml"></div>
-    </article>
+  <main class="print-view">
+    <component :is="'style'">{{ pageCss }}</component>
+    <!-- eslint-disable vue/no-v-html -->
+    <article
+      v-if="!errorMessage"
+      ref="printRoot"
+      class="print-view__document markdown-document"
+      :class="`markdown-document-theme--${theme}`"
+      v-html="bodyHtml"
+    ></article>
     <section v-else class="print-view__error">
       <h1 class="print-view__title">{{ title }}</h1>
       <p>{{ errorMessage }}</p>
@@ -112,13 +124,12 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 <style scoped>
 .print-view {
   min-height: 100vh;
-  background: #f7f5f0;
   padding: 32px 24px 56px;
 }
 
 .print-view__document {
-  background: #ffffff;
-  border: 1px solid #e2ddd5;
+  background: var(--md-doc-bg);
+  border: 1px solid var(--md-doc-border);
   border-radius: 18px;
   box-shadow: 0 18px 40px rgba(26, 24, 20, 0.08);
   padding: 48px 56px;
@@ -144,7 +155,6 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 @media print {
   .print-view {
     padding: 0;
-    background: #ffffff;
   }
 
   .print-view__document,

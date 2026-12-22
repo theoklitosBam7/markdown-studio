@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
 
-import type { ExportPageSetup, ExportSession } from '../../types/exportSettings'
+import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
+import type { ExportPageSetup, ExportPresentation, ExportSession } from '../../types/exportSettings'
 
 import ExportSettingsDialog from '../ExportSettingsDialog.vue'
 
@@ -15,9 +16,11 @@ const LETTER: ExportPageSetup = {
 }
 
 interface DialogOptions {
+  headerFooterUnavailableReason?: string
   isDesktop?: boolean
   pageSetup?: Partial<ExportPageSetup>
   persistenceError?: null | string
+  presentation?: Partial<ExportPresentation>
   session?: Partial<ExportSession>
 }
 
@@ -26,13 +29,16 @@ function mountDialog(options: DialogOptions = {}) {
     mount(ExportSettingsDialog, {
       attachTo: document.body,
       props: {
+        headerFooterUnavailableReason: options.headerFooterUnavailableReason ?? '',
         isDesktop: options.isDesktop ?? true,
         pageSetup: { ...LETTER, ...options.pageSetup },
         persistenceError: options.persistenceError ?? null,
+        presentation: { ...DEFAULT_EXPORT_PRESENTATION, ...options.presentation },
         session: {
           diagnostics: [],
           errorMessage: null,
           format: 'pdf',
+          hasContentsHeadings: true,
           status: 'ready',
           title: 'notes',
           ...options.session,
@@ -61,8 +67,14 @@ describe('ExportSettingsDialog', () => {
     const wrapper = mountDialog({ session: { format: 'html' } })
 
     expect(wrapper.get('h2').text()).toBe('Export HTML')
-    expect(wrapper.text()).toContain('Paper size, orientation, and margins apply to PDF only.')
+    expect(wrapper.text()).toContain(
+      'Paper size, orientation, margins, header, and footer apply to PDF only.',
+    )
     expect(wrapper.find('[name="paperSize"]').exists()).toBe(false)
+    expect(wrapper.find('[name="hasTitleHeader"]').exists()).toBe(false)
+    expect(wrapper.find('[name="hasPageNumbers"]').exists()).toBe(false)
+    expect(wrapper.find('[name="theme"]').exists()).toBe(true)
+    expect(wrapper.find('[name="hasTableOfContents"]').exists()).toBe(true)
   })
 
   it('leaves orientation and margins to the browser until a paper size is selected', async () => {
@@ -96,6 +108,79 @@ describe('ExportSettingsDialog', () => {
       [{ marginVerticalMm: 0 }],
       [{ marginHorizontalMm: 50 }],
     ])
+  })
+
+  it('shows and reports each presentation setting', async () => {
+    const wrapper = mountDialog({ presentation: { hasTitleHeader: true, theme: 'dark' } })
+
+    expect(wrapper.get<HTMLSelectElement>('[name="theme"]').element.value).toBe('dark')
+    expect(wrapper.get<HTMLInputElement>('[name="hasTitleHeader"]').element.checked).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('[name="hasPageNumbers"]').element.checked).toBe(false)
+
+    await wrapper.get('[name="theme"]').setValue('light')
+    await wrapper.get('[name="hasTableOfContents"]').setValue(true)
+    await wrapper.get('[name="hasTitleHeader"]').setValue(false)
+    await wrapper.get('[name="hasPageNumbers"]').setValue(true)
+
+    expect(wrapper.emitted('updatePresentation')).toEqual([
+      [{ theme: 'light' }],
+      [{ hasTableOfContents: true }],
+      [{ hasTitleHeader: false }],
+      [{ hasPageNumbers: true }],
+    ])
+  })
+
+  it('disables the header and footer with a reason and keeps the saved choice', () => {
+    const wrapper = mountDialog({
+      headerFooterUnavailableReason: 'The margins are too small.',
+      presentation: { hasTitleHeader: true },
+    })
+
+    for (const name of ['hasTitleHeader', 'hasPageNumbers']) {
+      const input = wrapper.get<HTMLInputElement>(`[name="${name}"]`)
+      expect(input.element.disabled).toBe(true)
+      const reason = wrapper.get(`#${input.attributes('aria-describedby')}`)
+      expect(reason.text()).toBe('The margins are too small.')
+    }
+    expect(wrapper.get<HTMLInputElement>('[name="hasTitleHeader"]').element.checked).toBe(true)
+  })
+
+  it('disables the header and footer as soon as the typed margin is below 8 mm', async () => {
+    const wrapper = mountDialog({ presentation: { hasTitleHeader: true } })
+    const margin = wrapper.get<HTMLInputElement>('[name="marginVerticalMm"]')
+    const header = wrapper.get<HTMLInputElement>('[name="hasTitleHeader"]')
+
+    margin.element.value = '7'
+    await margin.trigger('input')
+    expect(header.element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('need top and bottom margins of 8 mm or more.')
+
+    margin.element.value = '8'
+    await margin.trigger('input')
+    expect(header.element.disabled).toBe(false)
+  })
+
+  it('warns that the browser margins can hide a selected header or footer', async () => {
+    const wrapper = mountDialog({ isDesktop: false, pageSetup: { paperSize: 'browser-default' } })
+    const warning =
+      'Your browser can hide the header and footer if its print margins are too small.'
+
+    expect(wrapper.text()).not.toContain(warning)
+    await wrapper.setProps({
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasPageNumbers: true },
+    })
+    expect(wrapper.text()).toContain(warning)
+  })
+
+  it('explains that a document without headings gets no table of contents', async () => {
+    const note = 'This document has no headings of level 1 to 3, so it gets no table of contents.'
+    const wrapper = mountDialog({ session: { hasContentsHeadings: false } })
+
+    expect(wrapper.text()).not.toContain(note)
+    await wrapper.setProps({
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasTableOfContents: true },
+    })
+    expect(wrapper.text()).toContain(note)
   })
 
   it.each(['', '-1', '51', '2.5'])('blocks the export for the margin "%s"', async (margin) => {

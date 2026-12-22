@@ -64,7 +64,38 @@ describe('MarkdownExportPrintView', () => {
     const wrapper = trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
     await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
 
-    expect(wrapper.find('style').exists() ? wrapper.get('style').text() : null).toBe(expected)
+    expect(
+      wrapper
+        .get('style')
+        .text()
+        .match(/@page .*/)?.[0] ?? null,
+    ).toBe(expected)
+    expect(wrapper.get('.markdown-document').classes()).toContain('markdown-document-theme--light')
+  })
+
+  it('applies the presentation from the print job', async () => {
+    const router = createRouterForTest()
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    window.localStorage.setItem(
+      `${PRINT_JOB_KEY}job-3`,
+      JSON.stringify({
+        bodyHtml: '<p>Body</p>',
+        pageSetup: { paperSize: 'browser-default' },
+        presentation: { hasPageNumbers: true, hasTitleHeader: true, theme: 'dark' },
+        title: '</style>Report',
+      }),
+    )
+    await router.push('/export/print?job=job-3')
+    await router.isReady()
+
+    const wrapper = trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+    await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+
+    const css = wrapper.get('style').text()
+    expect(wrapper.get('.markdown-document').classes()).toContain('markdown-document-theme--dark')
+    expect(css).toContain('color-scheme: dark')
+    expect(css).toContain('content: "\\3c \\2f style\\3e Report"')
+    expect(css).toContain('counter(pages)')
   })
 
   it('prints after image readiness times out', async () => {

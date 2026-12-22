@@ -79,6 +79,7 @@ export interface EditorWorkspaceController {
   export: {
     cancel(): void
     confirm(): Promise<void>
+    headerFooterUnavailableReason: Readonly<Ref<string>>
     html(): Promise<void>
     pdf(): Promise<void>
     preferences: ExportPreferences

@@ -1,8 +1,12 @@
 import mermaid from 'mermaid'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
+import type { ExportPageSetup } from '../../types/exportSettings'
+
 import {
   buildExportHtml,
+  createPageRule,
   renderExport,
   renderMermaidBlocks,
   renderPreview,
@@ -10,6 +14,12 @@ import {
   sanitizeRenderedMarkdownPreviewHtml,
 } from '..'
 
+const A4: ExportPageSetup = {
+  marginHorizontalMm: 12,
+  marginVerticalMm: 14,
+  orientation: 'portrait',
+  paperSize: 'a4',
+}
 afterEach(resetDiagramCacheForTests)
 
 describe('Rendered Markdown Document', () => {
@@ -252,6 +262,100 @@ describe('Rendered Markdown Document', () => {
     }
   })
 
+  it('links the table of contents to heading levels 1 to 3, including repeated headings', async () => {
+    const content = [
+      '# Guide',
+      '## Setup *now*',
+      '#### Too deep',
+      '## Setup *now*',
+      '### Use `a < b`',
+      '<h2 id="own id">Raw</h2>',
+      '<h2 id="own id">Raw copy</h2>',
+      '<p id="export-heading-1">Taken</p>',
+    ].join('\n\n')
+    const container = document.createElement('div')
+
+    const rendered = await renderExport({ content, hasTableOfContents: true, title: 'Guide' })
+    container.innerHTML = rendered.bodyHtml
+
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('nav a')]
+    const targets = links.map((link) => {
+      const id = decodeURIComponent(link.hash.slice(1))
+      const matches = [...container.querySelectorAll('[id]')].filter((node) => node.id === id)
+      expect(matches).toHaveLength(1)
+      return `${matches[0]?.tagName} ${matches[0]?.textContent}`
+    })
+    expect(container.firstElementChild?.tagName).toBe('NAV')
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Guide',
+      'Setup now',
+      'Setup now',
+      'Use a < b',
+      'Raw',
+      'Raw copy',
+    ])
+    expect(targets).toEqual([
+      'H1 Guide',
+      'H2 Setup now',
+      'H2 Setup now',
+      'H3 Use a < b',
+      'H2 Raw',
+      'H2 Raw copy',
+    ])
+    expect(new Set(links.map((link) => link.hash)).size).toBe(6)
+    expect(container.querySelector('[id="own id"]')?.textContent).toBe('Raw')
+  })
+
+  it('names an image-only heading by its alternative text in the table of contents', async () => {
+    const container = document.createElement('div')
+
+    const rendered = await renderExport({
+      content:
+        '# ![Acme](logo.png) ![Docs](docs.png)\n\n## ![Icon](icon.png) Setup\n\n## ![](line.png)',
+      hasTableOfContents: true,
+      title: 'Guide',
+    })
+    container.innerHTML = rendered.bodyHtml
+
+    const links = [...container.querySelectorAll('nav a')]
+    expect(links.map((link) => link.textContent)).toEqual(['Acme Docs', 'Setup'])
+    const target = links[0]?.getAttribute('href')?.slice(1)
+    expect(container.querySelector('h1')?.id).toBe(target)
+  })
+
+  it('reports when a document has no headings for a table of contents', async () => {
+    const withoutHeadings = await renderExport({
+      content: '#### Too deep',
+      hasTableOfContents: true,
+      title: 'Notes',
+    })
+    const withHeadings = await renderExport({ content: '### Deep enough', title: 'Notes' })
+
+    expect(withoutHeadings.hasContentsHeadings).toBe(false)
+    expect(withoutHeadings.bodyHtml).not.toContain('<nav')
+    expect(withHeadings.hasContentsHeadings).toBe(true)
+    expect(withHeadings.bodyHtml).not.toContain('<nav')
+  })
+
+  it('renders export diagrams in the selected theme', async () => {
+    const initialize = vi.spyOn(mermaid, 'initialize')
+    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
+      diagramType: 'flowchart',
+      svg: '<svg><text>OK</text></svg>',
+    })
+    const content = '```mermaid\ngraph TD; A-->B;\n```'
+
+    try {
+      await renderExport({ content, title: 'Diagram' })
+      await renderExport({ content, theme: 'dark', title: 'Diagram' })
+
+      expect(initialize.mock.calls.map(([config]) => config.theme)).toEqual(['neutral', 'dark'])
+    } finally {
+      initialize.mockRestore()
+      render.mockRestore()
+    }
+  })
+
   it('builds standalone html around a rendered markdown body', () => {
     const html = buildExportHtml({
       bodyHtml: '<h1>Export</h1>',
@@ -261,5 +365,101 @@ describe('Rendered Markdown Document', () => {
     expect(html).toContain('<!DOCTYPE html>')
     expect(html).toContain('<title>Export</title>')
     expect(html).toContain('markdown-export-frame')
+  })
+
+  it('applies the dark theme to the document, the canvas, and the printed page', () => {
+    const html = buildExportHtml({ bodyHtml: '<p>Body</p>', theme: 'dark', title: 'Export' })
+    const exported = new DOMParser().parseFromString(html, 'text/html')
+
+    expect(exported.querySelector('.markdown-document')?.classList).toContain(
+      'markdown-document-theme--dark',
+    )
+    expect(html).toContain(':root { color-scheme: dark; }')
+    expect(html).toContain(
+      '@page { margin: 14mm 12mm; background: #18221c; print-color-adjust: exact; }',
+    )
+    expect(html).not.toContain('#f7f5f0')
+  })
+
+  it('adds no page rule for the browser page setup unless a setting needs one', () => {
+    const pageSetup = { ...A4, paperSize: 'browser-default' } as const
+
+    expect(
+      createPageRule({ pageSetup, presentation: DEFAULT_EXPORT_PRESENTATION, title: 'Notes' }),
+    ).toBe('')
+    expect(
+      createPageRule({
+        pageSetup,
+        presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasPageNumbers: true, theme: 'dark' },
+        title: 'Notes',
+      }),
+    ).toMatch(
+      /^@page \{ background: #18221c; print-color-adjust: exact; @bottom-center \{ content: "Page " counter\(page\)/,
+    )
+  })
+
+  it('prints the title header and the page numbers independently', () => {
+    const header = createPageRule({
+      pageSetup: A4,
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasTitleHeader: true },
+      title: 'Notes',
+    })
+    const footer = createPageRule({
+      pageSetup: A4,
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasPageNumbers: true },
+      title: 'Notes',
+    })
+
+    expect(header).toContain('@page { size: A4 portrait; margin: 14mm 12mm; @top-center {')
+    expect(header).toContain('content: "Notes";')
+    expect(header).not.toContain('@bottom-center')
+    expect(footer).toContain('content: "Page " counter(page) " of " counter(pages);')
+    expect(footer).not.toContain('@top-center')
+  })
+
+  it.each([
+    { isPrinted: false, marginVerticalMm: 7 },
+    { isPrinted: true, marginVerticalMm: 8 },
+  ])(
+    'prints the header and footer at $marginVerticalMm mm: $isPrinted',
+    ({ isPrinted, marginVerticalMm }) => {
+      const rule = createPageRule({
+        pageSetup: { ...A4, marginVerticalMm },
+        presentation: {
+          ...DEFAULT_EXPORT_PRESENTATION,
+          hasPageNumbers: true,
+          hasTitleHeader: true,
+        },
+        title: 'Notes',
+      })
+
+      expect(rule.includes('@top-center')).toBe(isPrinted)
+      expect(rule.includes('@bottom-center')).toBe(isPrinted)
+    },
+  )
+
+  it('escapes the title so that it cannot leave the header text', () => {
+    const rule = createPageRule({
+      pageSetup: A4,
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasTitleHeader: true },
+      title: 'a"\\</style>\n}é',
+    })
+
+    expect(rule).toContain('content: "a\\22 \\5c \\3c \\2f style\\3e \\a \\7d \\e9 ";')
+    expect(rule).not.toContain('</style>')
+  })
+
+  it('shortens a header title to 100 characters without splitting a character', () => {
+    function createHeader(title: string): string {
+      return createPageRule({
+        pageSetup: A4,
+        presentation: { ...DEFAULT_EXPORT_PRESENTATION, hasTitleHeader: true },
+        title,
+      })
+    }
+
+    expect(createHeader('x'.repeat(100))).toContain(`content: "${'x'.repeat(100)}";`)
+    expect(createHeader('x'.repeat(101))).toContain(`content: "${'x'.repeat(99)}\\2026 ";`)
+    expect(createHeader('😀'.repeat(101))).toContain(`${'\\1f600 '.repeat(99)}\\2026 ";`)
   })
 })

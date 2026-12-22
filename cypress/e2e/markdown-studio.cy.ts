@@ -451,7 +451,7 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('.print-view__document').should('contain', 'Exported as PDF')
     cy.get('@printExport').should('have.been.calledOnce')
     cy.get('.print-view style').should(
-      'have.text',
+      'contain.text',
       '@page { size: A4 landscape; margin: 14mm 12mm; }',
     )
 
@@ -461,6 +461,53 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('.export-settings [name="paperSize"]').should('have.value', 'a4')
     cy.get('button[aria-label="Reset export settings"]').click()
     cy.get('.export-settings [name="paperSize"]').should('have.value', 'browser-default')
+  })
+
+  it('prints a dark document with contents links and page numbers', () => {
+    cy.viewport(1280, 900)
+    const popupCapture: PopupCapture = { locationHref: '', name: '' }
+    cy.visit('/', {
+      onBeforeLoad(win) {
+        stubBrowserPopup(win as BrowserWindow, popupCapture)
+      },
+    })
+    cy.get('textarea').clear()
+    cy.get('textarea').type('# Guide{enter}{enter}## Same{enter}{enter}## Same')
+    clickDocumentAction('Export PDF')
+    cy.get('.export-settings [name="theme"]').select('Dark')
+    cy.get('.export-settings [name="hasTableOfContents"]').check()
+    cy.get('.export-settings [name="hasTitleHeader"]').check()
+    cy.get('.export-settings [name="hasPageNumbers"]').check()
+    confirmExport()
+
+    setEmulatedMedia('print')
+    cy.then(() => {
+      cy.visit(popupCapture.locationHref, {
+        onBeforeLoad(win) {
+          win.name = popupCapture.name
+          cy.stub(win, 'print').as('printExport')
+        },
+      })
+    })
+    cy.get('@printExport').should('have.been.calledOnce')
+
+    cy.get('body').should('have.css', 'background-color', 'rgb(24, 34, 28)')
+    // Browsers leave out page backgrounds by default.
+    cy.get('body').should('have.css', 'print-color-adjust', 'exact')
+    cy.get('.print-view__document').should('have.css', 'color', 'rgb(231, 236, 230)')
+    cy.get('.print-view__document nav a').should('have.length', 3)
+    cy.get('.print-view__document nav a')
+      .last()
+      .then(($link) => {
+        const id = $link.attr('href')?.slice(1)
+        cy.get(`[id="${id}"]`).should('have.text', 'Same')
+        cy.get('.print-view__document h2').last().should('have.id', id)
+      })
+    cy.get<HTMLStyleElement>('.print-view style').then(($style) => {
+      const rules = [...($style[0]?.sheet?.cssRules ?? [])].map((rule) => rule.cssText).join('\n')
+      expect(rules).to.contain('@top-center')
+      expect(rules).to.contain('counter(pages)')
+    })
   })
 
   it('fills the printed page width so that the selected side margins apply', () => {
@@ -479,6 +526,10 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('@printExport').should('have.been.calledOnce')
 
     cy.get('.print-view__document p').invoke('outerWidth').should('eq', 1120)
+    // A gap above the document would push the full-height page onto a blank second page.
+    cy.get('.print-view').should(($view) => {
+      expect($view[0]?.getBoundingClientRect().top).to.eq(0)
+    })
   })
 
   it('syncs preview scrolling with the editor in split mode', () => {
