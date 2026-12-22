@@ -118,18 +118,22 @@ describe('MobileToolbarActions', () => {
     expect(emitted?.[0]?.[0]).toMatchObject({ theme: 'dark' })
   })
 
-  it('opens editor display only after the mobile menu closes', async () => {
+  it.each([
+    { event: 'openEditorDisplay', label: 'Editor display' },
+    { event: 'exportHtml', label: 'Export as HTML' },
+    { event: 'exportPdf', label: 'Export as PDF' },
+  ])('opens $label only after the mobile menu closes', async ({ event, label }) => {
     const wrapper = mountToolbar()
     await openSheet()
-    const displayAction = findSheetAction('Editor display')
-    expect(displayAction).toBeDefined()
-    await displayAction?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    expect(wrapper.emitted('openEditorDisplay')).toBeUndefined()
+    const action = findSheetAction(label)
+    expect(action).toBeDefined()
+    await action?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(wrapper.emitted(event)).toBeUndefined()
     document
       .querySelector('.mobile-action-sheet-backdrop')
       ?.dispatchEvent(new Event('animationend'))
     await wrapper.vm.$nextTick()
-    expect(wrapper.emitted('openEditorDisplay')).toHaveLength(1)
+    expect(wrapper.emitted(event)).toHaveLength(1)
     expect(getMenuButton()?.getAttribute('aria-expanded')).toBe('false')
   })
 

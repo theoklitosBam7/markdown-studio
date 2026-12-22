@@ -91,7 +91,8 @@ const emit = defineEmits<{
 }>()
 
 const isActionSheetOpen = shallowRef(false)
-let openDisplayAfterDismissal = false
+// The closing sheet restores focus, so an action that opens a dialog waits for it.
+let openDialogAfterDismissal: (() => void) | null = null
 const outlineLabel = computed(() =>
   props.isOutlineOpen ? 'Hide document outline' : 'Show document outline',
 )
@@ -149,9 +150,17 @@ const actionGroups = computed<SheetGroup[]>(() => {
 
     groups.push({
       items: [
-        { action: () => emit('exportHtml'), icon: FileText, label: 'Export as HTML' },
         {
-          action: () => emit('exportPdf'),
+          action: () => {
+            openDialogAfterDismissal = () => emit('exportHtml')
+          },
+          icon: FileText,
+          label: 'Export as HTML',
+        },
+        {
+          action: () => {
+            openDialogAfterDismissal = () => emit('exportPdf')
+          },
           description: props.canExportPdf ? undefined : props.pdfExportUnavailableReason,
           disabled: !props.canExportPdf,
           icon: FileDown,
@@ -169,7 +178,7 @@ const actionGroups = computed<SheetGroup[]>(() => {
         : [
             {
               action: () => {
-                openDisplayAfterDismissal = true
+                openDialogAfterDismissal = () => emit('openEditorDisplay')
               },
               icon: SlidersHorizontal,
               label: 'Editor display',
@@ -210,10 +219,8 @@ const actionGroups = computed<SheetGroup[]>(() => {
 
 function closeActionSheet(): void {
   isActionSheetOpen.value = false
-  if (openDisplayAfterDismissal) {
-    openDisplayAfterDismissal = false
-    emit('openEditorDisplay')
-  }
+  openDialogAfterDismissal?.()
+  openDialogAfterDismissal = null
 }
 
 function handleViewModeChange(mode: ViewMode): void {

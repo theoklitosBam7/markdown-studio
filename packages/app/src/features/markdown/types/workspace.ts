@@ -4,8 +4,10 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { ActiveDocumentKind } from '@/types/document'
 import type { Theme, ViewMode } from '@/types/editor'
 
+import type { ExportSession } from './exportSettings'
 import type { DocumentFolderNode, SidebarTab } from './folders'
 import type { EditorDisplayPreferenceState } from '../composables/useEditorDisplayPreferences'
+import type { ExportPreferences } from '../composables/useExportPreferences'
 import type { WorkspaceLayoutPreference } from '../composables/useWorkspaceLayoutPreferences'
 
 import type {
@@ -75,8 +77,14 @@ export interface EditorWorkspaceController {
     open(): void
   }
   export: {
+    cancel(): void
+    confirm(): Promise<void>
     html(): Promise<void>
     pdf(): Promise<void>
+    preferences: ExportPreferences
+    reset(): void
+    session: Readonly<ShallowRef<ExportSession | null>>
+    setTitle(title: string): void
   }
   find: EditorWorkspaceFindApi
   folders: EditorWorkspaceFoldersApi

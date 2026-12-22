@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
+import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+
 import MarkdownExportPrintView from '../MarkdownExportPrintView.vue'
 
 const PRINT_JOB_KEY = 'markdown-studio:print-export:'
@@ -21,8 +23,48 @@ describe('MarkdownExportPrintView', () => {
   })
 
   afterEach(() => {
+    unmountTrackedWrappers()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    window.localStorage.clear()
+  })
+
+  it.each([
+    {
+      expected: '@page { size: A4 landscape; margin: 5mm 25mm; }',
+      name: 'applies the selected page setup',
+      pageSetup: {
+        marginHorizontalMm: 25,
+        marginVerticalMm: 5,
+        orientation: 'landscape',
+        paperSize: 'a4',
+      },
+    },
+    {
+      expected: null,
+      name: 'leaves the page to the browser by default',
+      pageSetup: { paperSize: 'browser-default' },
+    },
+    {
+      expected: null,
+      name: 'rejects a paper size it does not know',
+      pageSetup: { paperSize: 'A4; } body { display: none' },
+    },
+    { expected: null, name: 'accepts a job without a page setup', pageSetup: undefined },
+  ])('$name', async ({ expected, pageSetup }) => {
+    const router = createRouterForTest()
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    window.localStorage.setItem(
+      `${PRINT_JOB_KEY}job-2`,
+      JSON.stringify({ bodyHtml: '<p>Body</p>', pageSetup, title: 'Export' }),
+    )
+    await router.push('/export/print?job=job-2')
+    await router.isReady()
+
+    const wrapper = trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+    await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+
+    expect(wrapper.find('style').exists() ? wrapper.get('style').text() : null).toBe(expected)
   })
 
   it('prints after image readiness times out', async () => {
@@ -49,11 +91,13 @@ describe('MarkdownExportPrintView', () => {
       template: '<RouterView />',
     })
 
-    mount(Root, {
-      global: {
-        plugins: [router],
-      },
-    })
+    trackMountedWrapper(
+      mount(Root, {
+        global: {
+          plugins: [router],
+        },
+      }),
+    )
 
     await nextTick()
     await nextTick()

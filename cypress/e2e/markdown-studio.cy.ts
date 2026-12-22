@@ -17,6 +17,11 @@ function clickDocumentAction(ariaLabel: string): void {
   cy.get(`button[aria-label="${ariaLabel}"]`).click()
 }
 
+function confirmExport(): void {
+  cy.get('.export-settings button[type="submit"]').should('be.enabled').click()
+  cy.get('.export-settings').should('not.exist')
+}
+
 function enterDocumentContent(content: string): void {
   cy.get('.editor-pane textarea').clear()
   cy.get('.editor-pane textarea').type(content, { delay: 0 })
@@ -357,6 +362,14 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('textarea').clear()
     cy.get('textarea').type('# Exported as HTML')
     clickDocumentAction('Export HTML')
+    cy.get('.export-settings').should('contain', 'apply to PDF only')
+    cy.get('button[aria-label="Cancel export"]').click()
+    cy.get('.export-settings').should('not.exist')
+    cy.focused().should('have.attr', 'aria-label', 'Export document')
+    cy.wrap(downloads).should('have.length', 0)
+
+    clickDocumentAction('Export HTML')
+    confirmExport()
 
     cy.wrap(null).then(() => {
       expect(downloads).to.have.length(1)
@@ -365,6 +378,19 @@ describe('Markdown Studio responsive shell', () => {
         name: 'Untitled.html',
       })
     })
+  })
+
+  it('returns focus to the editor after canceling an export from the command palette', () => {
+    cy.viewport(1280, 900)
+    cy.visit('/')
+    cy.get('.editor-pane textarea').click()
+    cy.get('.editor-pane textarea').type('{ctrl}k')
+    cy.get('.command-palette input').type('Export HTML{enter}')
+    cy.get('.export-settings button[type="submit"]').should('be.enabled')
+
+    cy.get('button[aria-label="Cancel export"]').click()
+
+    cy.get('.editor-pane textarea').should('have.focus')
   })
 
   it('opens the print export route and renders the pdf document without the fallback error state', () => {
@@ -384,10 +410,15 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('textarea').clear()
     cy.get('textarea').type('# Exported as PDF')
     clickDocumentAction('Export PDF')
+    cy.get('.export-settings [name="title"]').clear()
+    cy.get('.export-settings [name="title"]').type('Quarterly report')
+    cy.get('.export-settings [name="paperSize"]').select('A4')
+    cy.get('.export-settings [name="orientation"]').select('Landscape')
+    confirmExport()
 
     cy.wrap(null).then(() => {
       expect(popupCapture.locationHref).to.match(/^\/export\/print\?job=/)
-      expect(popupCapture.name).to.contain('"title":"Untitled"')
+      expect(popupCapture.name).to.contain('"title":"Quarterly report"')
       expect(popupCapture.name).to.contain('<h1>Exported as PDF</h1>')
     })
 
@@ -408,6 +439,17 @@ describe('Markdown Studio responsive shell', () => {
     cy.contains('.print-view__error', 'The export job is no longer available.').should('not.exist')
     cy.get('.print-view__document').should('contain', 'Exported as PDF')
     cy.get('@printExport').should('have.been.calledOnce')
+    cy.get('.print-view style').should(
+      'have.text',
+      '@page { size: A4 landscape; margin: 14mm 12mm; }',
+    )
+
+    cy.visit('/')
+    clickDocumentAction('Export PDF')
+    cy.get('.export-settings [name="title"]').should('have.value', 'Untitled')
+    cy.get('.export-settings [name="paperSize"]').should('have.value', 'a4')
+    cy.get('button[aria-label="Reset export settings"]').click()
+    cy.get('.export-settings [name="paperSize"]').should('have.value', 'browser-default')
   })
 
   it('syncs preview scrolling with the editor in split mode', () => {

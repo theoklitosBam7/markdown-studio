@@ -157,7 +157,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     offlineReady,
     updateApp,
   } = usePwa()
-  const { canExportPdf, exportHtml, exportPdf, pdfExportUnavailableReason } = useDocumentExport({
+  const documentExport = useDocumentExport({
     content,
     currentPath,
     displayName,
@@ -354,11 +354,11 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
 
     switch (command) {
       case 'document:exportHtml':
-        await exportHtml()
+        await documentExport.open('html')
         return
       case 'document:exportPdf':
-        if (canExportPdf.value) {
-          await exportPdf()
+        if (documentExport.canExportPdf.value) {
+          await documentExport.open('pdf')
         }
         return
       case 'editor:find':
@@ -730,14 +730,20 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       open: openExamples,
     },
     export: {
+      cancel: documentExport.cancel,
+      confirm: documentExport.confirm,
       async html(): Promise<void> {
         if (documentKind.value === 'html') return
-        await exportHtml()
+        await documentExport.open('html')
       },
       async pdf(): Promise<void> {
         if (documentKind.value === 'html') return
-        await exportPdf()
+        await documentExport.open('pdf')
       },
+      preferences: documentExport.preferences,
+      reset: documentExport.reset,
+      session: documentExport.session,
+      setTitle: documentExport.setTitle,
     },
     find: {
       close: closeFindPanel,
@@ -775,7 +781,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       availableModes,
       bannerStatus,
       bodyClasses,
-      canExportPdf,
+      canExportPdf: documentExport.canExportPdf,
       canInstall,
       canOpenDocuments,
       canSaveDocuments,
@@ -796,7 +802,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       isOutlineOpen,
       isTableDimensionPickerOpen: tableInsertion.isPickerOpen,
       outlineHeadings,
-      pdfExportUnavailableReason,
+      pdfExportUnavailableReason: documentExport.pdfExportUnavailableReason,
       pwaBannerStatus,
       renderedHtml,
       showBanner,

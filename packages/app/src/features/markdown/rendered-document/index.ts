@@ -6,6 +6,7 @@ import type { Theme } from '@/types/editor'
 import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { MarkdownSourceMapEntry } from '../types'
+import type { ExportPageSetup } from '../types/exportSettings'
 
 import markdownDocumentCss from '../styles/markdown-document.css?raw'
 import { renderMarkdownWithSourceMap } from './renderMarkdownWithSourceMap'
@@ -47,6 +48,7 @@ export interface RenderedMarkdownPreviewInput {
 
 interface BuildMarkdownDocumentHtmlOptions {
   bodyHtml: string
+  pageRule?: string
   title: string
 }
 
@@ -72,7 +74,7 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
     '      box-shadow: 0 18px 40px rgba(26, 24, 20, 0.08);',
     '      padding: 48px 56px;',
     '    }',
-    '    @page { margin: 14mm 12mm; }',
+    `    ${options.pageRule ?? '@page { margin: 14mm 12mm; }'}`,
     '    @media print {',
     '      html, body { background: #ffffff; }',
     '      body { padding: 0; }',
@@ -97,6 +99,14 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
     '</body>',
     '</html>',
   ].join('\n')
+}
+
+/** The browser default needs no rule, so the user's print dialog controls the page. */
+export function createPageRule(pageSetup: ExportPageSetup): string {
+  if (pageSetup.paperSize === 'browser-default') return ''
+
+  const paperSize = pageSetup.paperSize === 'a4' ? 'A4' : 'Letter'
+  return `@page { size: ${paperSize} ${pageSetup.orientation}; margin: ${pageSetup.marginVerticalMm}mm ${pageSetup.marginHorizontalMm}mm; }`
 }
 
 export function getDefaultTitle(input: null | string | undefined): string {

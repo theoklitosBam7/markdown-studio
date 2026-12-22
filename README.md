@@ -257,6 +257,16 @@ Select **Copy** on a code block in Live Preview to copy its code. The copy conta
 
 To show line numbers beside code blocks, open the Command Palette and run **Show Code Line Numbers in Live Preview**. Run **Hide Code Line Numbers in Live Preview** to remove them. Markdown Studio saves this choice on this device. Exports never show line numbers or the Copy control.
 
+### Exporting Documents
+
+Choose **Export HTML** or **Export PDF** from the Export menu, the Command Palette, or the desktop **File** menu. On mobile, choose **Export as HTML** from the menu. The export settings open before Markdown Studio writes any output. Select **Export** to continue, or **Cancel** to stop without creating a file.
+
+The document title defaults to the file name and applies to one export. It does not change the suggested file name for HTML files or desktop PDFs. In the web app, your browser can use the title as the PDF file name. The dialog also lists diagrams that could not be rendered. You can export anyway, and the document shows an error in place of each one.
+
+For PDF, the **Page Setup** controls the paper size (A4 or Letter), the orientation, and margins from 0 to 50 mm. The desktop app starts with Letter, portrait, and margins of 14 mm at the top and bottom and 12 mm at the sides. The web app starts with **Browser default**, which leaves the page to your browser's print settings. Those settings can also override a paper size you choose here.
+
+The Page Setup saves on this device, separately from Live Preview and editor display. Use **Reset to defaults** to restore the default Page Setup and document title.
+
 ### Creating Diagrams
 
 Choose **Insert Diagram** in the formatting toolbar or Command Palette. Select a flowchart, sequence diagram, entity relationship diagram, state diagram, Gantt chart, or mind map. Markdown Studio inserts a Mermaid block at the cursor or replaces the selected text. Type to change the first selected label. Press Escape before you choose a diagram to cancel.

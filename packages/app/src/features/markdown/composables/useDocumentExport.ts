@@ -1,18 +1,44 @@
 import type { DeepReadonly, Ref, ShallowRef } from 'vue'
 
-import { computed } from 'vue'
+import { computed, readonly, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useDesktop } from '@/composables/useDesktop'
 import { revokeObjectUrlLater } from '@/utils/objectUrl'
 
+import type { ExportFormat, ExportPageSetup, ExportSession } from '../types/exportSettings'
+
 import {
   buildExportHtml,
+  createPageRule,
   getDefaultTitle,
   getSuggestedFileName,
   renderExport,
   resolveDesktopAssetUrls,
 } from '../rendered-document'
+import { parseExportPageSetup } from '../types/exportSettings'
+import { type ExportPreferences, useExportPreferences } from './useExportPreferences'
+
+interface PreparedExport {
+  bodyHtml: string
+  currentPath: null | string
+  defaultTitle: string
+  suggestedPath: string
+}
+
+interface PrintJob {
+  bodyHtml: string
+  pageSetup: ExportPageSetup
+  title: string
+}
+
+interface StoredPrintJob {
+  bodyHtml?: unknown
+  jobId?: unknown
+  pageSetup?: unknown
+  title?: unknown
+  type?: unknown
+}
 
 interface UseDocumentExportOptions {
   content: DeepReadonly<ShallowRef<string>>
@@ -22,11 +48,15 @@ interface UseDocumentExportOptions {
 }
 
 interface UseDocumentExportReturn {
-  canExportHtml: Readonly<Ref<boolean>>
+  cancel: () => void
   canExportPdf: Readonly<Ref<boolean>>
-  exportHtml: () => Promise<void>
-  exportPdf: () => Promise<void>
+  confirm: () => Promise<void>
+  open: (format: ExportFormat) => Promise<void>
   pdfExportUnavailableReason: Readonly<Ref<string>>
+  preferences: ExportPreferences
+  reset: () => void
+  session: Readonly<ShallowRef<ExportSession | null>>
+  setTitle: (title: string) => void
 }
 
 const PRINT_JOB_KEY = 'markdown-studio:print-export:'
@@ -71,7 +101,7 @@ export function getPdfExportSupport(input: PdfExportSupportInput): {
   }
 }
 
-export function readPrintJob(jobId: string): { bodyHtml: string; title: string } | null {
+export function readPrintJob(jobId: string): null | PrintJob {
   if (typeof window === 'undefined') {
     return null
   }
@@ -82,43 +112,24 @@ export function readPrintJob(jobId: string): { bodyHtml: string; title: string }
   }
 
   try {
-    const parsed = JSON.parse(raw) as { bodyHtml?: string; title?: string }
-    if (typeof parsed.bodyHtml !== 'string' || typeof parsed.title !== 'string') {
-      return null
-    }
-
-    return { bodyHtml: parsed.bodyHtml, title: parsed.title }
+    return parsePrintJob(JSON.parse(raw) as StoredPrintJob)
   } catch {
     return null
   }
 }
 
-export function readPrintJobFromWindowName(
-  jobId: string,
-): { bodyHtml: string; title: string } | null {
+export function readPrintJobFromWindowName(jobId: string): null | PrintJob {
   if (typeof window === 'undefined' || typeof window.name !== 'string' || !window.name) {
     return null
   }
 
   try {
-    const parsed = JSON.parse(window.name) as {
-      bodyHtml?: string
-      jobId?: string
-      title?: string
-      type?: string
-    }
+    const parsed = JSON.parse(window.name) as StoredPrintJob
+    if (parsed.type !== PRINT_JOB_WINDOW_NAME_PREFIX || parsed.jobId !== jobId) return null
 
-    if (
-      parsed.type !== PRINT_JOB_WINDOW_NAME_PREFIX ||
-      parsed.jobId !== jobId ||
-      typeof parsed.bodyHtml !== 'string' ||
-      typeof parsed.title !== 'string'
-    ) {
-      return null
-    }
-
-    window.name = ''
-    return { bodyHtml: parsed.bodyHtml, title: parsed.title }
+    const job = parsePrintJob(parsed)
+    if (job) window.name = ''
+    return job
   } catch {
     return null
   }
@@ -128,7 +139,12 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
   const desktop = useDesktop()
   const router = useRouter()
 
-  const canExportHtml = computed(() => typeof window !== 'undefined')
+  const { reset: resetPreferences, ...preferences } = useExportPreferences(
+    desktop.value.isDesktop ? 'desktop' : 'web',
+  )
+  const session = shallowRef<ExportSession | null>(null)
+  let prepared: null | PreparedExport = null
+
   const pdfExportSupport = computed(() =>
     getPdfExportSupport({
       isDesktop: desktop.value.isDesktop,
@@ -140,47 +156,132 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
   )
   const pdfExportUnavailableReason = computed(() => pdfExportSupport.value.unavailableReason)
 
-  async function exportHtml(): Promise<void> {
-    const rendered = await renderCurrentDocument()
-    const documentHtml = buildExportHtml(rendered)
-    const suggestedPath = getSuggestedFileName(getDocumentPath(), 'html')
-
-    if (desktop.value.isDesktop) {
-      await desktop.value.exports.exportHtml({
-        documentHtml,
-        documentTitle: rendered.title,
-        suggestedPath,
-      })
-      return
-    }
-
-    downloadFile(documentHtml, suggestedPath, 'text/html;charset=utf-8')
-  }
-
-  async function exportPdf(): Promise<void> {
-    if (!canExportPdf.value) {
+  async function open(format: ExportFormat): Promise<void> {
+    // The desktop menu stays active behind the dialog, and a new session would discard the title.
+    if (session.value) return
+    if (format === 'pdf' && !canExportPdf.value) {
       throw new Error(pdfExportUnavailableReason.value || 'PDF export is not available.')
     }
 
-    const rendered = await renderCurrentDocument()
-    const documentHtml = buildExportHtml(rendered)
-    const suggestedPath = getSuggestedFileName(getDocumentPath(), 'pdf')
-
-    if (desktop.value.isDesktop) {
-      const pdfDocumentHtml = options.currentPath.value
-        ? resolveDesktopAssetUrls(documentHtml, options.currentPath.value)
-        : documentHtml
-
-      await desktop.value.exports.exportPdf({
-        documentHtml: pdfDocumentHtml,
-        documentTitle: rendered.title,
-        suggestedPath,
-      })
-      return
+    const documentPath = options.currentPath.value ?? options.displayName.value
+    // The dialog exports this snapshot, even when a menu command opens another document.
+    const preparing: PreparedExport = {
+      bodyHtml: '',
+      currentPath: options.currentPath.value,
+      defaultTitle: getDefaultTitle(documentPath),
+      suggestedPath: getSuggestedFileName(documentPath, format),
+    }
+    prepared = preparing
+    session.value = {
+      diagnostics: [],
+      errorMessage: null,
+      format,
+      status: 'preparing',
+      title: preparing.defaultTitle,
     }
 
+    try {
+      const rendered = await renderExport({
+        content: options.content.value,
+        title: preparing.defaultTitle,
+      })
+      if (prepared !== preparing) return
+      preparing.bodyHtml = rendered.bodyHtml
+      updateSession({ diagnostics: rendered.diagnostics, status: 'ready' })
+    } catch (error) {
+      if (prepared !== preparing) return
+      updateSession({ errorMessage: getErrorMessage(error), status: 'failed' })
+    }
+  }
+
+  function cancel(): void {
+    if (session.value?.status === 'exporting') return
+    prepared = null
+    session.value = null
+  }
+
+  async function confirm(): Promise<void> {
+    const current = session.value
+    if (!prepared || current?.status !== 'ready') return
+
+    updateSession({ errorMessage: null, status: 'exporting' })
+    try {
+      const title = current.title.trim() || prepared.defaultTitle
+      const isExported =
+        current.format === 'html'
+          ? await exportHtml(prepared, title)
+          : await exportPdf(prepared, title)
+      if (!isExported) {
+        updateSession({ status: 'ready' })
+        return
+      }
+      prepared = null
+      session.value = null
+    } catch (error) {
+      updateSession({ errorMessage: getErrorMessage(error), status: 'ready' })
+    }
+  }
+
+  function reset(): void {
+    resetPreferences()
+    if (prepared) updateSession({ title: prepared.defaultTitle })
+  }
+
+  return {
+    cancel,
+    canExportPdf,
+    confirm,
+    open,
+    pdfExportUnavailableReason,
+    preferences,
+    reset,
+    session: readonly(session),
+    setTitle: (title) => updateSession({ title }),
+  }
+
+  async function exportHtml(source: PreparedExport, title: string): Promise<boolean> {
+    const documentHtml = buildExportHtml({ bodyHtml: source.bodyHtml, title })
+
+    if (desktop.value.isDesktop) {
+      const result = await desktop.value.exports.exportHtml({
+        documentHtml,
+        documentTitle: title,
+        suggestedPath: source.suggestedPath,
+      })
+      return result !== null
+    }
+
+    downloadFile(documentHtml, source.suggestedPath, 'text/html;charset=utf-8')
+    return true
+  }
+
+  async function exportPdf(source: PreparedExport, title: string): Promise<boolean> {
+    const pageSetup = preferences.pageSetup.value
+
+    if (desktop.value.isDesktop) {
+      const documentHtml = buildExportHtml({
+        bodyHtml: source.bodyHtml,
+        pageRule: createPageRule(pageSetup),
+        title,
+      })
+      const result = await desktop.value.exports.exportPdf({
+        documentHtml: source.currentPath
+          ? resolveDesktopAssetUrls(documentHtml, source.currentPath)
+          : documentHtml,
+        documentTitle: title,
+        suggestedPath: source.suggestedPath,
+      })
+      return result !== null
+    }
+
+    openPrintWindow({ bodyHtml: source.bodyHtml, pageSetup, title })
+    return true
+  }
+
+  // Browsers block a pop-up that opens after an await, so this stays synchronous from the click.
+  function openPrintWindow(job: PrintJob): void {
     const printJobId = createPrintJobId()
-    persistPrintJob(printJobId, rendered)
+    persistPrintJob(printJobId, job)
 
     const target = router.resolve({
       name: 'print-export',
@@ -190,35 +291,21 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
     const printWindow = window.open('', '_blank')
     if (printWindow === null) {
       cleanupPrintJob(printJobId)
-      throw new Error('The print window could not be opened.')
+      throw new Error(
+        'The print window could not be opened. Allow pop-ups for this site, then try again.',
+      )
     }
 
     printWindow.name = JSON.stringify({
-      bodyHtml: rendered.bodyHtml,
+      ...job,
       jobId: printJobId,
-      title: rendered.title,
       type: PRINT_JOB_WINDOW_NAME_PREFIX,
     })
     printWindow.location.href = target.href
   }
 
-  return {
-    canExportHtml,
-    canExportPdf,
-    exportHtml,
-    exportPdf,
-    pdfExportUnavailableReason,
-  }
-
-  function getDocumentPath(): string {
-    return options.currentPath.value ?? options.displayName.value
-  }
-
-  async function renderCurrentDocument() {
-    return renderExport({
-      content: options.content.value,
-      title: getDefaultTitle(getDocumentPath()),
-    })
+  function updateSession(patch: Partial<ExportSession>): void {
+    if (session.value) session.value = { ...session.value, ...patch }
   }
 }
 
@@ -243,11 +330,24 @@ function downloadFile(content: string, fileName: string, mimeType: string): void
   revokeObjectUrlLater(url)
 }
 
+function getErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  // Electron adds its channel name to an error from the main process.
+  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
 function getPrintJobStorageKey(jobId: string): string {
   return `${PRINT_JOB_KEY}${jobId}`
 }
 
-function persistPrintJob(jobId: string, payload: { bodyHtml: string; title: string }): void {
+function parsePrintJob(stored: StoredPrintJob): null | PrintJob {
+  const { bodyHtml, pageSetup, title } = stored
+  if (typeof bodyHtml !== 'string' || typeof title !== 'string') return null
+
+  return { bodyHtml, pageSetup: parseExportPageSetup(pageSetup, 'web'), title }
+}
+
+function persistPrintJob(jobId: string, payload: PrintJob): void {
   const key = getPrintJobStorageKey(jobId)
   const value = JSON.stringify(payload)
 
