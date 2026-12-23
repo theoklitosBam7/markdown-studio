@@ -58,7 +58,7 @@ export default defineConfig({
       registerType: 'prompt',
       strategies: 'generateSW',
       workbox: {
-        globPatterns: ['**/*.{css,html,ico,js,json,png,svg,webmanifest}'],
+        globPatterns: ['**/*.{css,html,ico,js,json,png,svg,webmanifest,woff2}'],
       },
     }),
   ]),

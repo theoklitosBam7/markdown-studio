@@ -17,6 +17,7 @@ import {
   MIN_HEADER_FOOTER_MARGIN_MM,
 } from '../types/exportSettings'
 
+type DiagnosticCode = ExportSession['diagnostics'][number]['code']
 type HeaderFooterField = 'hasPageNumbers' | 'hasTitleHeader'
 type MarginField = 'marginHorizontalMm' | 'marginVerticalMm'
 
@@ -77,11 +78,19 @@ const statusText = computed(() => {
   if (props.session?.status === 'exporting') return 'Exporting…'
   return ''
 })
+const failedContentNames: Record<DiagnosticCode, string> = {
+  'math-render-failed': 'equation',
+  'mermaid-render-failed': 'diagram',
+}
 const diagnosticsSummary = computed(() => {
-  const count = props.session?.diagnostics.length ?? 0
-  return count === 1
-    ? '1 diagram could not be rendered. The export shows an error in its place.'
-    : `${count} diagrams could not be rendered. The export shows an error in place of each one.`
+  const diagnostics = props.session?.diagnostics ?? []
+  const failures = Object.entries(failedContentNames).flatMap(([failedCode, name]) => {
+    const count = diagnostics.filter(({ code }) => code === failedCode).length
+    if (count === 0) return []
+    return `${count} ${name}${count === 1 ? '' : 's'}`
+  })
+  const place = diagnostics.length === 1 ? 'in its place' : 'in place of each one'
+  return `${failures.join(' and ')} could not be rendered. The export shows an error ${place}.`
 })
 
 watch(() => props.session === null, restoreMarginDrafts)

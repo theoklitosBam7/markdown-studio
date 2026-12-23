@@ -49,7 +49,10 @@ function ensureUniqueId(heading: HTMLHeadingElement, index: number): void {
 
 /** A heading that contains only images, such as a logo, uses their alternative text. */
 function getHeadingLabel(heading: HTMLHeadingElement): string {
-  const text = heading.textContent.trim()
+  const readable = heading.cloneNode(true) as HTMLHeadingElement
+  // KaTeX adds a visual copy of the MathML text that assistive technology ignores.
+  for (const visualMath of readable.querySelectorAll('.katex-html')) visualMath.remove()
+  const text = readable.textContent.trim()
   if (text) return text
 
   return [...heading.querySelectorAll('img')]

@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Vitest empties stylesheets by default, and Export reads the font list from this one.
+    css: { include: [/katex/] },
     environment: 'jsdom',
     exclude: [...configDefaults.exclude],
     setupFiles: ['src/__tests__/setupVueWarnings.ts'],

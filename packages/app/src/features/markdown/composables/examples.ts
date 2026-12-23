@@ -222,6 +222,47 @@ console.log(greet("world")); // Hello, world!
     id: 'full-kitchen-sink',
     title: 'Full kitchen-sink',
   },
+  {
+    content: String.raw`# Mathematical notation
+
+Write inline math between single dollar signs. The area of a circle is $A = \pi r^2$.
+
+## Display math
+
+Put double dollar signs around an equation to show it on its own line:
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+
+Align the steps of a calculation:
+
+$$
+\begin{aligned}
+(a + b)^2 &= (a + b)(a + b) \\
+          &= a^2 + 2ab + b^2
+\end{aligned}
+$$
+
+A matrix and a sum:
+
+$$
+R(\theta) = \begin{pmatrix}
+\cos\theta & -\sin\theta \\
+\sin\theta & \cos\theta
+\end{pmatrix}
+\qquad
+\sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}
+$$
+
+## Dollar signs in text
+
+Prices such as $5 and $10 stay as text. Put a backslash before a dollar sign that must not start an equation.
+`,
+    desc: 'Inline and display equations written with TeX commands.',
+    id: 'mathematical-notation',
+    title: 'Mathematical notation',
+  },
 ]
 
 export const DEFAULT_EXAMPLE_INDEX = 4

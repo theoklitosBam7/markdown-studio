@@ -1,10 +1,12 @@
 import hljs from 'highlight.js/lib/common'
-import { marked, type Token, type Tokens } from 'marked'
+import { Marked, marked, type RendererExtension, type Token, type Tokens } from 'marked'
 
 import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { MarkdownSourceMapEntry } from '../types'
 import type { SourceRange } from '../utils/sourceNavigation'
+
+import { maskInlineMath, mathExtensions, type MathToken, renderMath } from './math'
 
 type AnnotatedToken = {
   checkboxEnd?: number
@@ -14,31 +16,33 @@ type AnnotatedToken = {
   sourceStart?: number
 } & Token
 
-interface RenderedMarkdown {
-  html: string
-  sourceMap: MarkdownSourceMapEntry[]
-}
-
-const renderOptions = {
-  breaks: false,
-  gfm: true,
-}
-
 interface LineMapper {
   endFor(line: number, raw: string): number
   starts: number[]
 }
 
+interface RenderedMarkdown {
+  html: string
+  mathErrors: string[]
+  sourceMap: MarkdownSourceMapEntry[]
+}
+
 export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
-  const tokens = marked.lexer(content, renderOptions)
+  const mathErrors: string[] = []
+  // The shared instance also reads the editor's Markdown, so math stays out of it.
+  const markdown = new Marked({
+    breaks: false,
+    extensions: [...mathExtensions, ...createMathRenderers(mathErrors)],
+    gfm: true,
+    hooks: { emStrongMask: maskInlineMath },
+  })
+  const tokens = markdown.lexer(content)
   const sourceMap: MarkdownSourceMapEntry[] = []
   annotateTokens(tokens, 0, sourceMap)
 
   return {
-    html: marked.parser(tokens, {
-      ...renderOptions,
-      renderer: createRenderer(),
-    }),
+    html: markdown.parser(tokens, { ...markdown.defaults, renderer: createRenderer() }),
+    mathErrors,
     sourceMap,
   }
 }
@@ -181,6 +185,23 @@ function createLineMapper(raw: string, offset: number): LineMapper {
   }
 }
 
+function createMathRenderers(errors: string[]): RendererExtension[] {
+  function render(token: Tokens.Generic): string {
+    const { error, html } = renderMath(token as MathToken)
+    if (error !== undefined) errors.push(error)
+    return html
+  }
+
+  return [
+    {
+      name: 'displayMath',
+      renderer: (token) =>
+        `<div class="math-display"${buildAttrs(token as AnnotatedToken)}>${render(token)}</div>`,
+    },
+    { name: 'inlineMath', renderer: render },
+  ]
+}
+
 function createRenderer() {
   const baseRenderer = new marked.Renderer()
   const renderer = new marked.Renderer()
@@ -231,6 +252,14 @@ function createRenderer() {
     return `<div class="html-block"${attrs}>${token.text}</div>`
   }
 
+  renderer.image = function (token: Tokens.Image): string {
+    // An image description is plain text, so it keeps the source of its math.
+    marked.walkTokens(token.tokens, (child) => {
+      if (child.type === 'inlineMath') Object.assign(child, { text: child.raw, type: 'text' })
+    })
+    return baseRenderer.image.call(this, token)
+  }
+
   renderer.listitem = function (token: Tokens.ListItem): string {
     return injectAttrs(
       baseRenderer.listitem.call(this, token),
@@ -273,5 +302,14 @@ function injectAttrs(markup: string, tagName: string, attrs: string): string {
 }
 
 function shouldAnchorBlock(token: Token): boolean {
-  return ['blockquote', 'code', 'heading', 'hr', 'html', 'paragraph', 'table'].includes(token.type)
+  return [
+    'blockquote',
+    'code',
+    'displayMath',
+    'heading',
+    'hr',
+    'html',
+    'paragraph',
+    'table',
+  ].includes(token.type)
 }

@@ -237,6 +237,27 @@ describe('ExportSettingsDialog', () => {
     expect(wrapper.emitted('confirm')).toHaveLength(1)
   })
 
+  it.each([
+    [['math'], '1 equation could not be rendered. The export shows an error in its place.'],
+    [['math', 'math'], '2 equations could not be rendered.'],
+    [
+      ['math', 'mermaid', 'mermaid'],
+      '1 equation and 2 diagrams could not be rendered. The export shows an error in place of each one.',
+    ],
+  ] as const)('names the failed content for %j', (kinds, summary) => {
+    const wrapper = mountDialog({
+      session: {
+        diagnostics: kinds.map((kind) => ({
+          code: `${kind}-render-failed` as const,
+          message: 'Parse error',
+          severity: 'warning',
+        })),
+      },
+    })
+
+    expect(wrapper.get('.export-settings__warning').text()).toContain(summary)
+  })
+
   it('announces an export error and a storage error', () => {
     const wrapper = mountDialog({
       persistenceError: 'Could not save export settings.',

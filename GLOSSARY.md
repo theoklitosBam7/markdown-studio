@@ -27,6 +27,10 @@ _Avoid_: vault, project, library, workspace
 A diagram authored inside a **Markdown Document** using a supported diagram syntax such as Mermaid.
 _Avoid_: SVG, chart
 
+**Equation**:
+Mathematical notation authored inside a **Markdown Document** with TeX commands between dollar signs. Inline math stays in the text, and display math has its own line.
+_Avoid_: formula, LaTeX block
+
 **HTML Document**:
 A user-provided HTML file with a **Document Identity** and read-only content in the Editor Workspace.
 _Avoid_: web page, HTML source
@@ -99,6 +103,7 @@ _Avoid_: route, layout
 - A **Command** invokes an existing **Editor Workspace** capability.
 - A **Markdown Document** can produce one or more **Rendered Markdown Documents**.
 - A **Markdown Document** may contain zero or more **Embedded Diagrams**.
+- A **Markdown Document** may contain zero or more **Equations**.
 - An **Editor Workspace** has at most one active **Markdown Document**.
 - An **Editor Workspace** can show one active **HTML Document** through the **HTML Preview**.
 - Opening another **HTML Document** disables scripts for the **HTML Preview**.

@@ -20,7 +20,9 @@ interface RenderMarkdownDocumentOptions {
   title: string
 }
 
-export function buildMarkdownDocumentHtml(options: BuildMarkdownDocumentHtmlOptions): string {
+export function buildMarkdownDocumentHtml(
+  options: BuildMarkdownDocumentHtmlOptions,
+): Promise<string> {
   return buildExportHtml(options)
 }
 
