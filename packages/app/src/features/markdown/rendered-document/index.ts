@@ -6,10 +6,12 @@ import type { Theme } from '@/types/editor'
 import { escapeHtml } from '@/utils/escapeHtml'
 
 import type { MarkdownSourceMapEntry } from '../types'
-import type { ExportPageSetup } from '../types/exportSettings'
+import type { ExportPageSetup, ExportPresentation } from '../types/exportSettings'
 
 import markdownDocumentCss from '../styles/markdown-document.css?raw'
+import { hasHeaderFooterSpace } from '../types/exportSettings'
 import { renderMarkdownWithSourceMap } from './renderMarkdownWithSourceMap'
+import { findContentsHeadings, prependTableOfContents } from './tableOfContents'
 
 export { extractHeadings } from './extractHeadings'
 export { renderMarkdownWithSourceMap }
@@ -29,11 +31,14 @@ export interface RenderedMarkdownDiagnostic {
 export interface RenderedMarkdownExport {
   bodyHtml: string
   diagnostics: RenderedMarkdownDiagnostic[]
+  hasContentsHeadings: boolean
   title: string
 }
 
 export interface RenderedMarkdownExportInput {
   content: string
+  hasTableOfContents?: boolean
+  theme?: Theme
   title: string
 }
 
@@ -49,10 +54,27 @@ export interface RenderedMarkdownPreviewInput {
 interface BuildMarkdownDocumentHtmlOptions {
   bodyHtml: string
   pageRule?: string
+  theme?: Theme
   title: string
 }
 
+interface PageRuleOptions {
+  pageSetup: ExportPageSetup
+  presentation: ExportPresentation
+  title: string
+}
+
+// The page rule and the canvas are outside the document element, so they cannot use its variables.
+// Keep page equal to --md-doc-bg and headerFooter equal to --md-doc-text-muted.
+const EXPORT_THEME_COLORS: Record<Theme, { canvas: string; headerFooter: string; page: string }> = {
+  dark: { canvas: '#101612', headerFooter: '#a0afa3', page: '#18221c' },
+  light: { canvas: '#f7f5f0', headerFooter: '#6b6560', page: '#ffffff' },
+}
+const MAX_HEADER_TITLE_LENGTH = 100
+
 export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): string {
+  const theme = options.theme ?? 'light'
+
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -61,22 +83,21 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
     '  <meta name="viewport" content="width=device-width, initial-scale=1" />',
     `  <title>${escapeHtml(options.title)}</title>`,
     '  <style>',
-    '    :root { color-scheme: light; }',
-    '    html, body { margin: 0; padding: 0; background: #f7f5f0; }',
+    '    html, body { margin: 0; padding: 0; }',
+    createCanvasCss(theme),
     '    body { padding: 40px 24px 56px; }',
     '    .markdown-export-page { min-height: 100vh; }',
     '    .markdown-export-frame {',
     '      max-width: 880px;',
     '      margin: 0 auto;',
-    '      background: #ffffff;',
-    '      border: 1px solid #e2ddd5;',
+    '      background: var(--md-doc-bg);',
+    '      border: 1px solid var(--md-doc-border);',
     '      border-radius: 18px;',
     '      box-shadow: 0 18px 40px rgba(26, 24, 20, 0.08);',
     '      padding: 48px 56px;',
     '    }',
-    `    ${options.pageRule ?? '@page { margin: 14mm 12mm; }'}`,
+    `    ${options.pageRule ?? formatPageRule(['margin: 14mm 12mm;', ...createPageBackground(theme)])}`,
     '    @media print {',
-    '      html, body { background: #ffffff; }',
     '      body { padding: 0; }',
     '      .markdown-export-frame {',
     '        max-width: none;',
@@ -91,8 +112,8 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
     '  </style>',
     '</head>',
     '<body>',
-    '  <main class="markdown-export-page markdown-document-theme--light">',
-    '    <article class="markdown-export-frame markdown-document">',
+    '  <main class="markdown-export-page">',
+    `    <article class="markdown-export-frame markdown-document markdown-document-theme--${theme}">`,
     options.bodyHtml,
     '    </article>',
     '  </main>',
@@ -101,12 +122,33 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
   ].join('\n')
 }
 
-/** The browser default needs no rule, so the user's print dialog controls the page. */
-export function createPageRule(pageSetup: ExportPageSetup): string {
-  if (pageSetup.paperSize === 'browser-default') return ''
+/** Colors the area around the document on screen, and the rest of the last page in print. */
+export function createCanvasCss(theme: Theme): string {
+  const { canvas, page } = EXPORT_THEME_COLORS[theme]
+  return [
+    `:root { color-scheme: ${theme}; }`,
+    // Browsers leave out backgrounds in print by default.
+    `html, body { background: ${canvas}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }`,
+    `@media print { html, body { background: ${page}; } }`,
+  ].join('\n')
+}
 
-  const paperSize = pageSetup.paperSize === 'a4' ? 'A4' : 'Letter'
-  return `@page { size: ${paperSize} ${pageSetup.orientation}; margin: ${pageSetup.marginVerticalMm}mm ${pageSetup.marginHorizontalMm}mm; }`
+/** The browser default sets no size or margin, so the user's print dialog controls the page. */
+export function createPageRule({ pageSetup, presentation, title }: PageRuleOptions): string {
+  const hasSpace = hasHeaderFooterSpace(pageSetup)
+  const style = `color: ${EXPORT_THEME_COLORS[presentation.theme].headerFooter}; font: 9pt 'DM Sans', 'Segoe UI', sans-serif;`
+  const declarations = [
+    ...createPageSize(pageSetup),
+    ...createPageBackground(presentation.theme),
+    ...(hasSpace && presentation.hasTitleHeader
+      ? [`@top-center { content: ${createHeaderContent(title)}; ${style} }`]
+      : []),
+    ...(hasSpace && presentation.hasPageNumbers
+      ? [`@bottom-center { content: "Page " counter(page) " of " counter(pages); ${style} }`]
+      : []),
+  ]
+
+  return declarations.length > 0 ? formatPageRule(declarations) : ''
 }
 
 export function getDefaultTitle(input: null | string | undefined): string {
@@ -132,26 +174,27 @@ export async function renderExport(
   const rendered = renderMarkdownWithSourceMap(input.content)
   const sanitizedHtml = sanitizeRenderedMarkdownExportHtml(rendered.html)
   const parser = new DOMParser()
-  const documentNode = parser.parseFromString(
-    `<div class="markdown-document markdown-document-theme--light">${sanitizedHtml}</div>`,
-    'text/html',
-  )
+  const documentNode = parser.parseFromString(`<div>${sanitizedHtml}</div>`, 'text/html')
   const container = documentNode.body.firstElementChild
 
   if (!(container instanceof HTMLElement)) {
     return {
       bodyHtml: '',
       diagnostics: [],
+      hasContentsHeadings: false,
       title: input.title,
     }
   }
 
   stripRenderedMarkdownSourceAttributes(container)
-  const diagnostics = await renderMermaidBlocks(container)
+  const headings = findContentsHeadings(container)
+  if (input.hasTableOfContents && headings.length > 0) prependTableOfContents(container, headings)
+  const diagnostics = await renderMermaidBlocks(container, input.theme)
 
   return {
     bodyHtml: container.innerHTML,
     diagnostics,
+    hasContentsHeadings: headings.length > 0,
     title: input.title,
   }
 }
@@ -254,12 +297,42 @@ export function sanitizeRenderedMarkdownPreviewHtml(
   return resolveDesktopAssetUrls(sanitizedHtml, documentPath)
 }
 
+/** Escapes the title for a CSS string. It must not end the string or the style element. */
+function createHeaderContent(title: string): string {
+  const characters = Array.from(title)
+  const shortened =
+    characters.length > MAX_HEADER_TITLE_LENGTH
+      ? [...characters.slice(0, MAX_HEADER_TITLE_LENGTH - 1), '…']
+      : characters
+  const escaped = shortened.map((character) =>
+    /[a-z\d ]/i.test(character) ? character : `\\${character.codePointAt(0)?.toString(16)} `,
+  )
+  return `"${escaped.join('')}"`
+}
+
 function createMermaidId(index: number): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `markdown-export-${index}-${crypto.randomUUID()}`
   }
 
   return `markdown-export-${index}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/** The body background does not reach the page margins. White paper needs no rule. */
+function createPageBackground(theme: Theme): string[] {
+  return theme === 'dark'
+    ? [`background: ${EXPORT_THEME_COLORS.dark.page};`, 'print-color-adjust: exact;']
+    : []
+}
+
+function createPageSize(pageSetup: ExportPageSetup): string[] {
+  if (pageSetup.paperSize === 'browser-default') return []
+
+  const paperSize = pageSetup.paperSize === 'a4' ? 'A4' : 'Letter'
+  return [
+    `size: ${paperSize} ${pageSetup.orientation};`,
+    `margin: ${pageSetup.marginVerticalMm}mm ${pageSetup.marginHorizontalMm}mm;`,
+  ]
 }
 
 function diagramTemplate(
@@ -298,6 +371,10 @@ function diagramTemplate(
     diagramCache.delete(diagramCache.keys().next().value!)
   }
   return pending
+}
+
+function formatPageRule(declarations: string[]): string {
+  return `@page { ${declarations.join(' ')} }`
 }
 
 // Copies of one cached SVG can share a document, so each needs its own IDs and references.

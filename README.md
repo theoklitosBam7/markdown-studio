@@ -263,9 +263,13 @@ Choose **Export HTML** or **Export PDF** from the Export menu, the Command Palet
 
 The document title defaults to the file name and applies to one export. It does not change the suggested file name for HTML files or desktop PDFs. In the web app, your browser can use the title as the PDF file name. The dialog also lists diagrams that could not be rendered. You can export anyway, and the document shows an error in place of each one.
 
+Choose a **Light** or **Dark** document theme for HTML and PDF. The theme also applies to diagrams, and it does not depend on the theme of the app. Turn on **Table of contents** to add a list of links to heading levels 1 to 3 at the top of the document.
+
+For PDF, you can print the document title in the header and page numbers in the footer. They need top and bottom margins of 8 mm or more. A title longer than 100 characters is shortened in the header. In the web app, they need a browser that supports page margin boxes, such as Chrome or Edge.
+
 For PDF, the **Page Setup** controls the paper size (A4 or Letter), the orientation, and margins from 0 to 50 mm. The desktop app starts with Letter, portrait, and margins of 14 mm at the top and bottom and 12 mm at the sides. The web app starts with **Browser default**, which leaves the page to your browser's print settings. Those settings can also override a paper size you choose here.
 
-The Page Setup saves on this device, separately from Live Preview and editor display. Use **Reset to defaults** to restore the default Page Setup and document title.
+All export settings except the document title save on this device, separately from Live Preview and editor display. Use **Reset to defaults** to restore the default settings and document title.
 
 ### Creating Diagrams
 

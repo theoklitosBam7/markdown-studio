@@ -344,6 +344,125 @@ describe('useDocumentExport', () => {
     })
   })
 
+  it('applies the presentation to desktop HTML and PDF Export', async () => {
+    const { exportHtml, exportPdf } = stubDesktop()
+    const documentExport = await mountExport()
+    documentExport.preferences.updatePresentation({
+      hasPageNumbers: true,
+      hasTableOfContents: true,
+      hasTitleHeader: true,
+      theme: 'dark',
+    })
+
+    await documentExport.open('html')
+    await documentExport.confirm()
+    await documentExport.open('pdf')
+    documentExport.setTitle('Report')
+    await documentExport.confirm()
+
+    const html = exportHtml.mock.calls[0]?.[0].documentHtml
+    const pdf = exportPdf.mock.calls[0]?.[0].documentHtml
+    for (const output of [html, pdf]) {
+      expect(output).toContain('markdown-document markdown-document-theme--dark')
+      expect(output).toContain('<nav')
+    }
+    expect(html).not.toContain('@top-center')
+    expect(html).not.toContain('@bottom-center')
+    expect(pdf).toContain('@top-center { content: "Report";')
+    expect(pdf).toContain('@bottom-center')
+  })
+
+  it('prepares the opened document again when its theme or table of contents changes', async () => {
+    const { exportHtml } = stubDesktop()
+    const documentExport = await mountExport()
+    await documentExport.open('html')
+    content.value = '# Another document'
+
+    documentExport.setTitle('Kept title')
+    documentExport.preferences.updatePresentation({ hasTableOfContents: true, theme: 'dark' })
+    expect(documentExport.session.value?.status).toBe('preparing')
+    await documentExport.confirm()
+    expect(exportHtml).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(documentExport.session.value?.status).toBe('ready'))
+    await documentExport.confirm()
+
+    const { documentHtml } = exportHtml.mock.calls[0]?.[0] ?? {}
+    expect(documentHtml).toContain('<title>Kept title</title>')
+    expect(documentHtml).toMatch(/<nav[^]*Body copy/)
+    expect(documentHtml).not.toContain('Another document')
+  })
+
+  it('does not prepare the document again for a header or footer change', async () => {
+    const documentExport = await mountExport()
+    await documentExport.open('pdf')
+
+    documentExport.preferences.updatePresentation({ hasPageNumbers: true, hasTitleHeader: true })
+
+    expect(documentExport.session.value?.status).toBe('ready')
+  })
+
+  it('keeps the newest theme when an earlier render finishes last', async () => {
+    content.value = '```mermaid\nslow\n```'
+    let failSlowRender: (error: Error) => void = () => undefined
+    vi.spyOn(mermaid, 'render')
+      .mockReturnValueOnce(new Promise((_, reject) => (failSlowRender = reject)))
+      .mockResolvedValue({ diagramType: 'flowchart', svg: '<svg><text>Dark</text></svg>' })
+    const { exportHtml } = stubDesktop()
+    const documentExport = await mountExport()
+
+    const slowOpen = documentExport.open('html')
+    await flushPromises()
+    documentExport.preferences.updatePresentation({ theme: 'dark' })
+    failSlowRender(new Error('Late failure'))
+    await slowOpen
+    await vi.waitFor(() => expect(documentExport.session.value?.status).toBe('ready'))
+    await documentExport.confirm()
+
+    expect(exportHtml.mock.calls[0]?.[0].documentHtml).toContain('<text>Dark</text>')
+    expect(exportHtml.mock.calls[0]?.[0].documentHtml).not.toContain('Late failure')
+  })
+
+  it('reports whether the document has headings for a table of contents', async () => {
+    content.value = 'No headings'
+    const documentExport = await mountExport()
+
+    await documentExport.open('html')
+    expect(documentExport.session.value?.hasContentsHeadings).toBe(false)
+    documentExport.cancel()
+    content.value = '# Heading'
+    await documentExport.open('html')
+    expect(documentExport.session.value?.hasContentsHeadings).toBe(true)
+  })
+
+  it('sends the presentation to the web print route', async () => {
+    const { popup } = stubPrintWindow()
+    const documentExport = await mountExport()
+    documentExport.preferences.updatePresentation({ hasPageNumbers: true, theme: 'dark' })
+
+    await documentExport.open('pdf')
+    await documentExport.confirm()
+
+    expect(JSON.parse(popup.name).presentation).toEqual({
+      hasPageNumbers: true,
+      hasTableOfContents: false,
+      hasTitleHeader: false,
+      theme: 'dark',
+    })
+  })
+
+  it('explains when the browser cannot print the PDF header and footer', async () => {
+    const webExport = await mountExport()
+    expect(webExport.headerFooterUnavailableReason.value).toContain('This browser cannot print')
+
+    vi.stubGlobal('CSSMarginRule', class {})
+    try {
+      const chromiumExport = await mountExport()
+      expect(chromiumExport.headerFooterUnavailableReason.value).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('resets the title and the page setup together', async () => {
     const documentExport = await mountExport()
     documentExport.preferences.updatePageSetup({ paperSize: 'a4' })

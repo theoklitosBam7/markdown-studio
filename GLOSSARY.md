@@ -56,6 +56,10 @@ _Avoid_: download, save
 The paper size, orientation, and margins that PDF **Export** applies.
 _Avoid_: print settings, page layout
 
+**Export Presentation**:
+The document theme, table of contents, title header, and page numbers that an **Export** applies. The title header and page numbers apply to PDF **Export** only.
+_Avoid_: export style, appearance
+
 **Live Preview**:
 The interactive **Product Surface** that presents a **Rendered Markdown Document** alongside or instead of the editor while preserving source navigation.
 _Avoid_: rendered HTML, preview pane

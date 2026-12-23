@@ -488,14 +488,17 @@ function handleTableInsertionConfirm(): void {
     />
 
     <ExportSettingsDialog
+      :header-footer-unavailable-reason="workspace.export.headerFooterUnavailableReason.value"
       :is-desktop="isDesktop"
       :page-setup="workspace.export.preferences.pageSetup.value"
       :persistence-error="workspace.export.preferences.persistenceError.value"
+      :presentation="workspace.export.preferences.presentation.value"
       :session="workspace.export.session.value"
       @cancel="workspace.export.cancel"
       @confirm="workspace.export.confirm"
       @reset="workspace.export.reset"
       @update-page-setup="workspace.export.preferences.updatePageSetup"
+      @update-presentation="workspace.export.preferences.updatePresentation"
       @update-title="workspace.export.setTitle"
     />
 

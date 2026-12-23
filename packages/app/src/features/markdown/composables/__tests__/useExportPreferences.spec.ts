@@ -11,6 +11,13 @@ const DESKTOP_DEFAULTS = {
   paperSize: 'letter',
 }
 
+const DEFAULT_PRESENTATION = {
+  hasPageNumbers: false,
+  hasTableOfContents: false,
+  hasTitleHeader: false,
+  theme: 'light',
+}
+
 function storePageSetup(pageSetup: unknown, version = 1): void {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ pageSetup, version }))
 }
@@ -50,6 +57,54 @@ describe('useExportPreferences', () => {
 
     expect(preferences.pageSetup.value).toEqual(DESKTOP_DEFAULTS)
     expect(useExportPreferences('desktop').pageSetup.value).toEqual(DESKTOP_DEFAULTS)
+  })
+
+  it('restores the last selected presentation and page setup together', () => {
+    const preferences = useExportPreferences('desktop')
+    preferences.updatePageSetup({ paperSize: 'a4' })
+    preferences.updatePresentation({ hasTitleHeader: true, theme: 'dark' })
+    preferences.updatePresentation({ hasTableOfContents: true })
+
+    const restored = useExportPreferences('desktop')
+
+    expect(restored.presentation.value).toEqual({
+      hasPageNumbers: false,
+      hasTableOfContents: true,
+      hasTitleHeader: true,
+      theme: 'dark',
+    })
+    expect(restored.pageSetup.value.paperSize).toBe('a4')
+    restored.reset()
+    expect(useExportPreferences('desktop').presentation.value).toEqual(DEFAULT_PRESENTATION)
+  })
+
+  it('keeps a page setup saved before the presentation settings existed', () => {
+    storePageSetup({ ...DESKTOP_DEFAULTS, paperSize: 'a4' })
+
+    const preferences = useExportPreferences('desktop')
+
+    expect(preferences.pageSetup.value.paperSize).toBe('a4')
+    expect(preferences.presentation.value).toEqual(DEFAULT_PRESENTATION)
+  })
+
+  it('replaces each invalid presentation field with its default', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        presentation: {
+          hasPageNumbers: true,
+          hasTableOfContents: 'yes',
+          hasTitleHeader: 1,
+          theme: 'dark; }',
+        },
+        version: 1,
+      }),
+    )
+
+    expect(useExportPreferences('desktop').presentation.value).toEqual({
+      ...DEFAULT_PRESENTATION,
+      hasPageNumbers: true,
+    })
   })
 
   it('keeps valid saved fields and replaces each invalid field with its default', () => {

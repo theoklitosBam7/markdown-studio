@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 
+import type { Theme } from '@/types/editor'
+
 import Modal from '@/components/base/Modal.vue'
 
 import {
@@ -8,16 +10,22 @@ import {
   type ExportOrientation,
   type ExportPageSetup,
   type ExportPaperSize,
+  type ExportPresentation,
   type ExportSession,
+  hasHeaderFooterSpace,
   isValidExportMargin,
+  MIN_HEADER_FOOTER_MARGIN_MM,
 } from '../types/exportSettings'
 
+type HeaderFooterField = 'hasPageNumbers' | 'hasTitleHeader'
 type MarginField = 'marginHorizontalMm' | 'marginVerticalMm'
 
 const props = defineProps<{
+  headerFooterUnavailableReason: string
   isDesktop: boolean
   pageSetup: ExportPageSetup
   persistenceError: null | string
+  presentation: ExportPresentation
   session: ExportSession | null
 }>()
 const emit = defineEmits<{
@@ -25,6 +33,7 @@ const emit = defineEmits<{
   confirm: []
   reset: []
   updatePageSetup: [patch: Partial<ExportPageSetup>]
+  updatePresentation: [patch: Partial<ExportPresentation>]
   updateTitle: [title: string]
 }>()
 
@@ -32,11 +41,31 @@ const marginFields: { key: MarginField; label: string }[] = [
   { key: 'marginVerticalMm', label: 'Top and bottom margins' },
   { key: 'marginHorizontalMm', label: 'Left and right margins' },
 ]
+const headerFooterFields: { key: HeaderFooterField; label: string }[] = [
+  { key: 'hasTitleHeader', label: 'Document title in the header' },
+  { key: 'hasPageNumbers', label: 'Page numbers in the footer' },
+]
 const marginDrafts = shallowRef(createMarginDrafts())
 
 const formatLabel = computed(() => (props.session?.format === 'html' ? 'HTML' : 'PDF'))
 const hasPageRule = computed(
   () => props.session?.format === 'pdf' && props.pageSetup.paperSize !== 'browser-default',
+)
+// The typed margin counts before it is saved, so that the switches react at once.
+const headerFooterReason = computed(() => {
+  if (props.headerFooterUnavailableReason) return props.headerFooterUnavailableReason
+
+  const marginVerticalMm = Number(marginDrafts.value.marginVerticalMm)
+  return hasHeaderFooterSpace({ ...props.pageSetup, marginVerticalMm })
+    ? ''
+    : `The header and footer need top and bottom margins of ${MIN_HEADER_FOOTER_MARGIN_MM} mm or more.`
+})
+const canBrowserHideHeaderFooter = computed(
+  () =>
+    props.session?.format === 'pdf' &&
+    !hasPageRule.value &&
+    headerFooterReason.value === '' &&
+    headerFooterFields.some(({ key }) => props.presentation[key]),
 )
 const canConfirm = computed(
   () =>
@@ -114,6 +143,14 @@ function updatePaperSize(event: Event): void {
   emit('updatePageSetup', { paperSize: value as ExportPaperSize })
 }
 
+function updateSwitch(key: 'hasTableOfContents' | HeaderFooterField, event: Event): void {
+  emit('updatePresentation', { [key]: (event.target as HTMLInputElement).checked })
+}
+
+function updateTheme(event: Event): void {
+  emit('updatePresentation', { theme: (event.target as HTMLSelectElement).value as Theme })
+}
+
 function updateTitle(event: Event): void {
   emit('updateTitle', (event.target as HTMLInputElement).value)
 }
@@ -135,6 +172,23 @@ function updateTitle(event: Event): void {
             :value="session.title"
             @input="updateTitle"
           />
+        </label>
+
+        <label class="export-settings__field">
+          <span>Document theme</span>
+          <select name="theme" :value="presentation.theme" @change="updateTheme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <label class="export-settings__switch">
+          <input
+            name="hasTableOfContents"
+            type="checkbox"
+            :checked="presentation.hasTableOfContents"
+            @change="updateSwitch('hasTableOfContents', $event)"
+          />
+          <span>Table of contents</span>
         </label>
 
         <template v-if="session.format === 'pdf'">
@@ -182,17 +236,49 @@ function updateTitle(event: Event): void {
               </span>
             </div>
           </template>
+
+          <label
+            v-for="field in headerFooterFields"
+            :key="field.key"
+            class="export-settings__switch"
+          >
+            <input
+              :name="field.key"
+              type="checkbox"
+              :checked="presentation[field.key]"
+              :disabled="headerFooterReason !== ''"
+              :aria-describedby="headerFooterReason ? 'export-header-footer-reason' : undefined"
+              @change="updateSwitch(field.key, $event)"
+            />
+            <span>{{ field.label }}</span>
+          </label>
+          <p
+            v-if="headerFooterReason"
+            id="export-header-footer-reason"
+            class="export-settings__note"
+          >
+            {{ headerFooterReason }}
+          </p>
         </template>
       </fieldset>
 
       <p v-if="session.format === 'html'" class="export-settings__note">
-        Paper size, orientation, and margins apply to PDF only.
+        Paper size, orientation, margins, header, and footer apply to PDF only.
       </p>
       <p v-else-if="!hasPageRule" class="export-settings__note">
         Select a paper size to set the orientation and margins.
       </p>
       <p v-else-if="!isDesktop" class="export-settings__note">
         The print settings in your browser can override these values.
+      </p>
+      <p v-if="canBrowserHideHeaderFooter" class="export-settings__note">
+        Your browser can hide the header and footer if its print margins are too small.
+      </p>
+      <p
+        v-if="presentation.hasTableOfContents && !session.hasContentsHeadings"
+        class="export-settings__note"
+      >
+        This document has no headings of level 1 to 3, so it gets no table of contents.
       </p>
 
       <section v-if="session.diagnostics.length > 0" class="export-settings__warning">
@@ -272,6 +358,24 @@ function updateTitle(event: Event): void {
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+
+.export-settings__switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.export-settings__switch input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.export-settings__switch:has(input:disabled) {
+  color: var(--text-muted);
 }
 
 .export-settings__field input[aria-invalid='true'] {

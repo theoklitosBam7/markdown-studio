@@ -67,6 +67,27 @@
   --md-doc-error-text: #c0392b;
 }
 
+.markdown-document-theme--dark {
+  --md-doc-bg: #18221c;
+  --md-doc-panel: #1d2a22;
+  --md-doc-border: #2d3c32;
+  --md-doc-text: #e7ece6;
+  --md-doc-text-muted: #a0afa3;
+  --md-doc-accent: #83a989;
+  --md-doc-accent-light: #26382c;
+  --md-doc-accent-mid: #a0c0a0;
+  --md-doc-code-bg: #121a15;
+  --md-doc-code-comment: #8a988d;
+  --md-doc-code-keyword: #e3a1c8;
+  --md-doc-code-number: #e0b077;
+  --md-doc-code-string: #a6d49a;
+  --md-doc-code-title: #8fbde8;
+  --md-doc-code-type: #c3a6ea;
+  --md-doc-error-bg: #3b1a18;
+  --md-doc-error-border: #5c2a27;
+  --md-doc-error-text: #f5a3a3;
+}
+
 .markdown-document > *:first-child {
   margin-top: 0;
 }
@@ -279,6 +300,32 @@
   border: none;
   border-top: 1px solid var(--md-doc-border);
   margin: 2em 0;
+}
+
+.markdown-document .markdown-contents {
+  margin: 0 0 2.4em;
+  padding: 16px 20px;
+  border: 1px solid var(--md-doc-border);
+  border-radius: 8px;
+}
+
+.markdown-document .markdown-contents__title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.markdown-document .markdown-contents ul {
+  margin: 0.4em 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.markdown-document .markdown-contents__item--depth-1 {
+  padding-left: 1.5em;
+}
+
+.markdown-document .markdown-contents__item--depth-2 {
+  padding-left: 3em;
 }
 
 .markdown-document img {

@@ -5,7 +5,7 @@ The Export menu turns the active Markdown Document into a Rendered Markdown Docu
 ## Sub-features
 
 - `export-menu`: The toolbar `button[aria-label="Export document"]` opens `.toolbar__export-menu [role="menu"]` with `button[aria-label="Export HTML"]` and `button[aria-label="Export PDF"]`.
-- `export-settings`: Both menu items open a dialog with `.export-settings`. `[name="title"]` sets the document title. For PDF, `[name="paperSize"]`, `[name="orientation"]`, `[name="marginVerticalMm"]`, and `[name="marginHorizontalMm"]` set the page. `button[type="submit"]` exports, `button[aria-label="Cancel export"]` cancels, and `button[aria-label="Reset export settings"]` resets. The page setup saves in localStorage under `markdown-studio:export-preferences`.
+- `export-settings`: Both menu items open a dialog with `.export-settings`. `[name="title"]` sets the document title, `[name="theme"]` selects the light or dark document, and `[name="hasTableOfContents"]` adds the contents list. For PDF, `[name="paperSize"]`, `[name="orientation"]`, `[name="marginVerticalMm"]`, and `[name="marginHorizontalMm"]` set the page, and `[name="hasTitleHeader"]` and `[name="hasPageNumbers"]` print the header and footer. The last two are disabled with a reason when the vertical margin is less than 8 mm or the browser has no `CSSMarginRule`. `button[type="submit"]` exports, `button[aria-label="Cancel export"]` cancels, and `button[aria-label="Reset export settings"]` resets. The settings except the title save in localStorage under `markdown-studio:export-preferences`.
 - `export-html`: Export HTML downloads a blob named `<document>.html`, default `Untitled.html`.
 - `export-pdf`: Export PDF opens a popup to `/export/print?job=<id>` and stores the payload in localStorage under `markdown-studio:print-export:<id>`.
 - `print-view`: The print route renders `.print-view__document` with the exported content and calls `window.print` once; a missing job shows the error state instead.
@@ -40,6 +40,7 @@ Preconditions: copy `stubBrowserPopup`, `stubBrowserDownload`, and `clickDocumen
 
 ## Gotchas
 
+- The print route calls `window.print` on load. A browser that prints to PDF then fails with `Page is already being printed`, so replace `window.print` before the route opens.
 - The print view reads its payload from localStorage, then falls back to `window.name` written by the popup. A fresh context with neither shows the error state; that failure means setup missed the payload, not that export broke.
 - `Export PDF` is disabled on mobile viewports. The disabled item shows the note `PDF export isn't available on mobile or installed PWAs yet. Use Export as HTML instead.` Treat a click there as a recipe error.
 - The export menu closes on outside click, including a click into the editor. Keep clicks between opening and choosing inside `.toolbar__export-menu`.
