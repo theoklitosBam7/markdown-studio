@@ -1,4 +1,6 @@
 import mermaid from 'mermaid'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
@@ -20,6 +22,12 @@ const A4: ExportPageSetup = {
   orientation: 'portrait',
   paperSize: 'a4',
 }
+// Vitest replaces imported stylesheets with an empty string, so the test reads the file.
+const documentCss = readFileSync(
+  path.resolve(process.cwd(), 'packages/app/src/features/markdown/styles/markdown-document.css'),
+  'utf8',
+)
+
 afterEach(resetDiagramCacheForTests)
 
 describe('Rendered Markdown Document', () => {
@@ -380,6 +388,36 @@ describe('Rendered Markdown Document', () => {
     )
     expect(html).not.toContain('#f7f5f0')
   })
+
+  it.each(['light', 'dark'] as const)(
+    'prints the %s page, header, and footer in the colors of the document styles',
+    (theme) => {
+      const pageRule = createPageRule({
+        pageSetup: A4,
+        presentation: {
+          ...DEFAULT_EXPORT_PRESENTATION,
+          hasPageNumbers: true,
+          hasTitleHeader: true,
+          theme,
+        },
+        title: 'Notes',
+      })
+      const html = buildExportHtml({ bodyHtml: '', pageRule, theme, title: 'Notes' })
+      const documentStyles = documentCss
+        .split(`.markdown-document-theme--${theme} {`)[1]
+        ?.split('}')[0]
+      const background = documentStyles?.match(/--md-doc-bg: (#\w+);/)?.[1]
+      const mutedText = documentStyles?.match(/--md-doc-text-muted: (#\w+);/)?.[1]
+
+      expect(html).toContain(`@media print { html, body { background: ${background}; } }`)
+      expect(pageRule.match(/ color: #\w+;/g)).toEqual([
+        ` color: ${mutedText};`,
+        ` color: ${mutedText};`,
+      ])
+      // White paper needs no page background.
+      expect(pageRule.match(/ background: (#\w+);/)?.[1] ?? '#ffffff').toBe(background)
+    },
+  )
 
   it('adds no page rule for the browser page setup unless a setting needs one', () => {
     const pageSetup = { ...A4, paperSize: 'browser-default' } as const
