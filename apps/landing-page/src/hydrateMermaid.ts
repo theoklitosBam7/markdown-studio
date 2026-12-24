@@ -9,7 +9,7 @@ import { escapeHtml } from './utils/escapeHtml'
 // dependencies into the landing shell and regress the lazy load. This
 // standalone implementation is kept and aligned on behaviour.
 
-type MermaidTheme = 'dark' | 'neutral'
+type MermaidTheme = 'classic-dark' | 'neutral'
 
 let activeTheme: MermaidTheme | undefined
 let renderCount = 0
@@ -31,14 +31,14 @@ export async function hydrateMermaidMockups(root: HTMLElement): Promise<void> {
     activeTheme = theme
   }
 
-  configure('dark')
+  configure('classic-dark')
 
   for (const wrap of targets) {
     const sourceNode = wrap.querySelector('.editor-mermaid')
     const code = sourceNode?.textContent?.trim() ?? ''
     if (!code) continue
 
-    configure(wrap.dataset.mermaidTheme === 'neutral' ? 'neutral' : 'dark')
+    configure(wrap.dataset.mermaidTheme === 'neutral' ? 'neutral' : 'classic-dark')
 
     try {
       const { svg } = await mermaid.render(createRenderId(), code)

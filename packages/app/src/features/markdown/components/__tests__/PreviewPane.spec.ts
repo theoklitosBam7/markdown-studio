@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 import type { AppWindow } from '../../../../browser-window'
 
 import {
+  createDiagramResult,
   dispatchPointer,
   restoreProperty,
   stubShowModal,
@@ -58,10 +59,9 @@ describe('PreviewPane', () => {
   it('opens only rendered diagrams, returns focus on Escape and refreshes on theme change', async () => {
     const render = vi
       .spyOn(mermaid, 'render')
-      .mockResolvedValueOnce({
-        diagramType: 'flowchart',
-        svg: '<svg viewBox="0 0 120 60"><text>First</text></svg>',
-      })
+      .mockResolvedValueOnce(
+        createDiagramResult('<svg viewBox="0 0 120 60"><text>First</text></svg>'),
+      )
       .mockRejectedValue(new Error('Broken diagram'))
     const wrapper = trackMountedWrapper(
       mount(PreviewPane, {
@@ -90,10 +90,9 @@ describe('PreviewPane', () => {
   })
 
   it('pans the diagram with the pointer until capture is lost', async () => {
-    vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg viewBox="0 0 120 60"><text>Pan</text></svg>',
-    })
+    vi.spyOn(mermaid, 'render').mockResolvedValue(
+      createDiagramResult('<svg viewBox="0 0 120 60"><text>Pan</text></svg>'),
+    )
     const setPointerCapture = Object.getOwnPropertyDescriptor(
       Element.prototype,
       'setPointerCapture',
@@ -131,10 +130,9 @@ describe('PreviewPane', () => {
   })
 
   it('reflects the fullscreen state the browser reports', async () => {
-    vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg viewBox="0 0 120 60"><text>Full</text></svg>',
-    })
+    vi.spyOn(mermaid, 'render').mockResolvedValue(
+      createDiagramResult('<svg viewBox="0 0 120 60"><text>Full</text></svg>'),
+    )
     const originals = {
       exitFullscreen: Object.getOwnPropertyDescriptor(document, 'exitFullscreen'),
       fullscreenElement: Object.getOwnPropertyDescriptor(document, 'fullscreenElement'),

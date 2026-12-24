@@ -3,6 +3,7 @@
   "include": ["src/**/*.ts", "src/**/*.vue", "src/**/*.d.ts"],
   "exclude": ["src/**/__lint-config-test-*/**"],
   "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node", "jsdom"],
     "tsBuildInfoFile": "../../node_modules/.tmp/packages-app-vitest.tsbuildinfo"
   }

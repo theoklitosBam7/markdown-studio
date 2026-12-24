@@ -308,6 +308,8 @@ flowchart TD
 ```
 ````
 
+Diagram labels can contain basic HTML tags such as `<b>`, `<i>`, and `<br>`, and math between `$$`. Most other HTML tags and `fa:` icon codes show as text.
+
 Select **Expand** on a diagram in Live Preview. Drag the diagram or use the arrow keys to pan. Use `+` and `-` to zoom, `0` to fit the diagram, and `Esc` to close the viewer. Fullscreen is available on supported devices.
 
 **Copy source** copies the Mermaid text without the code fences. **Jump to source** selects the full fenced block in the editor. **Download SVG** saves the diagram without changing the Markdown Document.

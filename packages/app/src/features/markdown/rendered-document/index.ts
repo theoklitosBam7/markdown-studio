@@ -1,5 +1,6 @@
+import { math } from '@mermaid-js/plugin-math'
 import DOMPurify from 'dompurify'
-import mermaid, { type MermaidConfig } from 'mermaid'
+import mermaid, { type InitializeConfig } from 'mermaid'
 
 import type { Theme } from '@/types/editor'
 
@@ -212,6 +213,8 @@ const diagramCache = new Map<string, Promise<SVGSVGElement>>()
 const maxCachedDiagrams = 32
 const latestRequest = new WeakMap<HTMLElement, symbol>()
 let renderQueue = Promise.resolve()
+// Mermaid loads the math renderer only for a diagram that contains math.
+const mathPluginReady = mermaid.registerPlugins([math])
 
 export async function renderMermaidBlocks(
   container: HTMLElement,
@@ -352,10 +355,12 @@ function diagramTemplate(
 ): Promise<SVGSVGElement> {
   const config = {
     fontFamily: 'DM Sans, sans-serif',
+    // Other SVG viewers may not support CSS variables and relative colors.
+    output: { cssVariables: false },
     securityLevel: 'strict',
     startOnLoad: false,
     suppressErrorRendering: true,
-    theme: theme === 'dark' ? 'dark' : 'neutral',
+    theme: theme === 'dark' ? 'classic-dark' : 'neutral',
   } as const
   const key = JSON.stringify([config, code])
   const cached = diagramCache.get(key)
@@ -425,18 +430,13 @@ function namespaceDiagram(svg: SVGSVGElement, prefix: string): void {
 
 async function renderDiagram(
   code: string,
-  config: MermaidConfig,
+  config: InitializeConfig,
   index: number,
 ): Promise<SVGSVGElement> {
+  await mathPluginReady
   mermaid.initialize(config)
-  const { maxTextSize } = mermaid.mermaidAPI.getConfig()
-  if (maxTextSize !== undefined && code.length > maxTextSize) {
-    throw new Error(`Diagram exceeds the limit of ${maxTextSize} characters.`)
-  }
   const { svg } = await mermaid.render(createMermaidId(index), code)
   const fragment = DOMPurify.sanitize(svg, {
-    ADD_TAGS: ['foreignObject'],
-    HTML_INTEGRATION_POINTS: { foreignobject: true },
     RETURN_DOM_FRAGMENT: true,
   })
   const template = fragment.firstElementChild

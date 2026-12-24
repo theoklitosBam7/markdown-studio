@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { createDiagramResult } from '@/__tests__/testEnvironment'
+
 import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
 import type { ExportPageSetup } from '../../types/exportSettings'
 
@@ -40,7 +42,7 @@ describe('Rendered Markdown Document', () => {
     const render = vi
       .spyOn(mermaid, 'render')
       .mockRejectedValueOnce(new Error('Temporary failure'))
-      .mockResolvedValue({ diagramType: 'flowchart', svg: '<svg><text>OK</text></svg>' })
+      .mockResolvedValue(createDiagramResult('<svg><text>OK</text></svg>'))
     const container = document.createElement('div')
     const content = '```mermaid\ngraph LR; Retry-->A\n```\n\n```mermaid\ngraph LR; Keep-->B\n```'
     try {
@@ -63,10 +65,9 @@ describe('Rendered Markdown Document', () => {
   })
 
   it('reuses all retained diagrams when a document exceeds cache capacity', async () => {
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg><text>OK</text></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>OK</text></svg>'))
     try {
       const container = document.createElement('div')
       const content = Array.from(
@@ -85,10 +86,9 @@ describe('Rendered Markdown Document', () => {
   })
 
   it('evicts the least recently used diagram after 32 entries', async () => {
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg><text>OK</text></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>OK</text></svg>'))
     try {
       const container = document.createElement('div')
       for (const index of [...Array.from({ length: 32 }, (_, i) => i), 0, 32, 0, 1]) {
@@ -109,10 +109,9 @@ describe('Rendered Markdown Document', () => {
     }).bodyHtml
     const stale = vi.fn()
     const current = vi.fn()
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg><text>Done</text></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>Done</text></svg>'))
     try {
       await Promise.all([
         renderMermaidBlocks(container, 'light', stale),
@@ -127,10 +126,13 @@ describe('Rendered Markdown Document', () => {
   })
 
   it('keeps repeated export diagrams self-contained', async () => {
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg id="chart"><style>#chart .edge{fill:#fff}</style><marker id="arrow"/><path marker-end="url(#arrow)"/></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(
+        createDiagramResult(
+          '<svg id="chart"><style>#chart .edge{fill:#fff}</style><marker id="arrow"/><path marker-end="url(#arrow)"/></svg>',
+        ),
+      )
     try {
       const block = '```mermaid\ngraph LR; Start-->End\n```'
       const container = document.createElement('div')
@@ -155,10 +157,9 @@ describe('Rendered Markdown Document', () => {
 
   it('reuses unchanged diagrams after a prose edit', async () => {
     const container = document.createElement('div')
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg><text>Cached</text></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>Cached</text></svg>'))
     try {
       for (const title of ['Before', 'After']) {
         const content = `# ${title}\n\n\`\`\`mermaid\ngraph LR; Cached-->Result\n\`\`\``
@@ -178,8 +179,37 @@ describe('Rendered Markdown Document', () => {
     container.innerHTML = renderPreview({ content: `\`\`\`mermaid\n${source}\n\`\`\`` }).bodyHtml
     const ready = vi.fn()
     await renderMermaidBlocks(container, 'light', ready)
-    expect(container.querySelector('.mermaid-error')?.textContent).toContain('50000 characters')
+    expect(container.querySelector('.mermaid-error')?.textContent).toContain(
+      'over the limit of 50000',
+    )
     expect(ready).not.toHaveBeenCalled()
+  })
+
+  it('typesets math in diagram labels', async () => {
+    const { bodyHtml, diagnostics } = await renderExport({
+      content: '```mermaid\nflowchart LR\n  A["$$x^2$$"] --> B\n```',
+      title: 'Math',
+    })
+    const container = document.createElement('div')
+    container.innerHTML = bodyHtml
+
+    expect(diagnostics).toEqual([])
+    expect(container.querySelector('svg [aria-label="x^2"] path')).not.toBeNull()
+    expect(container.querySelector('svg')?.textContent).not.toContain('$$')
+  })
+
+  it.each([
+    ['light', '#eeeeee'],
+    ['dark', '#1f2020'],
+  ] as const)('writes %s diagram colors that work outside a browser', async (theme, nodeColor) => {
+    const { bodyHtml } = await renderExport({
+      content: '```mermaid\nflowchart LR\n  A --> B\n```',
+      theme,
+      title: 'Colors',
+    })
+
+    expect(bodyHtml).toContain(`fill="${nodeColor}"`)
+    expect(bodyHtml).not.toMatch(/var\(--|color\(from/)
   })
 
   it('maps nested diagrams to their original lines including container prefixes', () => {
@@ -195,16 +225,20 @@ describe('Rendered Markdown Document', () => {
     const source = 'graph LR\n  A --> B'
     const container = document.createElement('div')
     container.innerHTML = renderPreview({ content: `\`\`\`mermaid\n${source}\n\`\`\`` }).bodyHtml
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg viewBox="0 0 80 40" onload="bad()"><script>bad()</script><foreignObject><div onclick="bad()">B</div></foreignObject></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(
+        createDiagramResult(
+          '<svg viewBox="0 0 80 40" onload="bad()"><script>bad()</script><foreignObject><div>HTML</div></foreignObject><text onclick="bad()">B</text></svg>',
+        ),
+      )
     const ready = vi.fn()
     try {
       await renderMermaidBlocks(container, 'light', ready)
       const svg = container.querySelector('svg')
       expect(svg?.textContent).toBe('B')
       expect(svg?.querySelector('[onclick]')).toBeNull()
+      expect(svg?.querySelector('foreignObject')).toBeNull()
       expect(svg?.hasAttribute('onload')).toBe(false)
       expect(ready).toHaveBeenCalledWith({ source, svg })
     } finally {
@@ -352,17 +386,19 @@ describe('Rendered Markdown Document', () => {
 
   it('renders export diagrams in the selected theme', async () => {
     const initialize = vi.spyOn(mermaid, 'initialize')
-    const render = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      diagramType: 'flowchart',
-      svg: '<svg><text>OK</text></svg>',
-    })
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>OK</text></svg>'))
     const content = '```mermaid\ngraph TD; A-->B;\n```'
 
     try {
       await renderExport({ content, title: 'Diagram' })
       await renderExport({ content, theme: 'dark', title: 'Diagram' })
 
-      expect(initialize.mock.calls.map(([config]) => config.theme)).toEqual(['neutral', 'dark'])
+      expect(initialize.mock.calls.map(([config]) => config.theme)).toEqual([
+        'neutral',
+        'classic-dark',
+      ])
     } finally {
       initialize.mockRestore()
       render.mockRestore()

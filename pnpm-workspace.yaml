@@ -21,7 +21,7 @@ catalog:
   '@types/node': ^24.13.2
   '@vitejs/plugin-vue': ^6.0.10
   vite-plugin-vue-devtools: ^8.2.1
-  mermaid: ^12.1.0
+  mermaid: ^13.0.0
   vite-plus: 1.1.0
 overrides:
   vite: 'catalog:'

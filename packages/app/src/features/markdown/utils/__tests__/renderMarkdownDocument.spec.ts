@@ -1,6 +1,8 @@
 import mermaid from 'mermaid'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
+import { createDiagramResult } from '@/__tests__/testEnvironment'
+
 import { resetDiagramCacheForTests } from '../../rendered-document'
 import {
   buildMarkdownDocumentHtml,
@@ -25,11 +27,9 @@ describe('renderMarkdownDocument', () => {
   })
 
   it('renders mermaid blocks into svg output', async () => {
-    const renderSpy = vi.spyOn(mermaid, 'render').mockResolvedValue({
-      bindFunctions: undefined,
-      diagramType: 'flowchart-v2' as never,
-      svg: '<svg><text>diagram</text></svg>',
-    })
+    const renderSpy = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>diagram</text></svg>'))
 
     try {
       const rendered = await renderMarkdownDocument({

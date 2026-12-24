@@ -13,6 +13,7 @@
   "dependencies": {
     "@lucide/vue": "^1.55.0",
     "@markdown-studio/desktop-contract": "workspace:*",
+    "@mermaid-js/plugin-math": "^13.0.0",
     "dompurify": "^3.4.17",
     "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
