@@ -397,6 +397,132 @@ describe('useDocumentSession', () => {
     expect(desktopMock.documents.clearLastOpened).toHaveBeenCalled()
   })
 
+  it.each([
+    ['CRLF', '\r\n'],
+    ['CR', '\r'],
+  ])('edits LF text and saves the %s line endings of the file', async (_, lineEnding) => {
+    desktopMock.documents.open.mockResolvedValueOnce({
+      content: `One${lineEnding}Two${lineEnding}`,
+      modifiedAt: 0,
+      path: '/tmp/windows.md',
+    })
+    const { content, session } = createSession()
+
+    await session.openDocument()
+    expect(content.value).toBe('One\nTwo\n')
+    expect(session.isDirty.value).toBe(false)
+
+    content.value = 'One\nTwo\nThree\n'
+    await session.saveDocument()
+
+    expect(desktopMock.documents.save).toHaveBeenCalledWith({
+      content: `One${lineEnding}Two${lineEnding}Three${lineEnding}`,
+      path: '/tmp/windows.md',
+    })
+    expect(content.value).toBe('One\nTwo\nThree\n')
+    expect(session.isDirty.value).toBe(false)
+  })
+
+  it('saves an unedited file with mixed line endings without a change', async () => {
+    const mixed = 'One\r\nTwo\nThree\r\n'
+    desktopMock.documents.open.mockResolvedValueOnce({
+      content: mixed,
+      modifiedAt: 0,
+      path: '/tmp/mixed.md',
+    })
+    const { session } = createSession()
+
+    await session.openDocument()
+    await session.saveDocument()
+
+    expect(desktopMock.documents.save).toHaveBeenCalledWith({
+      content: mixed,
+      path: '/tmp/mixed.md',
+    })
+  })
+
+  it.each([
+    ['the most frequent line ending', 'One\nTwo\r\nThree\r\n', 'One\r\nTwo\r\nThree\r\nFour'],
+    ['the first line ending when the counts are equal', 'One\r\nTwo\n', 'One\r\nTwo\r\nFour'],
+  ])('saves an edited file with mixed line endings with %s', async (_, fileText, savedText) => {
+    desktopMock.documents.open.mockResolvedValueOnce({
+      content: fileText,
+      modifiedAt: 0,
+      path: '/tmp/mixed.md',
+    })
+    const { content, session } = createSession()
+
+    await session.openDocument()
+    content.value += 'Four'
+    await session.saveDocument()
+
+    expect(desktopMock.documents.save).toHaveBeenCalledWith({
+      content: savedText,
+      path: '/tmp/mixed.md',
+    })
+  })
+
+  it.each([
+    ['a draft with the line endings of the file', 'One\r\nEdited\r\n'],
+    ['a draft from a version that stored LF text', 'One\nEdited\n'],
+  ])('keeps the line endings of the file after it restores %s', async (_, draftContent) => {
+    const { content, session } = createSession()
+
+    await session.restoreWorkspaceDraft({
+      content: draftContent,
+      label: 'windows.md',
+      path: '/tmp/windows.md',
+      savedContent: 'One\r\n',
+    })
+
+    expect(content.value).toBe('One\nEdited\n')
+    expect(session.isDirty.value).toBe(true)
+    await session.saveDocument()
+    expect(desktopMock.documents.save).toHaveBeenCalledWith({
+      content: 'One\r\nEdited\r\n',
+      path: '/tmp/windows.md',
+    })
+  })
+
+  it('uses LF again for a new document after a CRLF file', async () => {
+    desktopMock.documents.open.mockResolvedValueOnce({
+      content: 'One\r\n',
+      modifiedAt: 0,
+      path: '/tmp/windows.md',
+    })
+    const { content, session } = createSession()
+
+    await session.openDocument()
+    await session.startNewDocument()
+    content.value = 'New\nText\n'
+    await session.saveDocumentAs()
+
+    expect(desktopMock.documents.saveAs).toHaveBeenCalledWith({
+      content: 'New\nText\n',
+      suggestedPath: 'Untitled.md',
+    })
+  })
+
+  it('uses the new line endings of a file that changed on disk', async () => {
+    const { content, session } = createSession()
+    await session.openDocument()
+    desktopMock.documents.checkModification.mockResolvedValueOnce({
+      document: { content: 'One\r\nTwo', modifiedAt: 99, path: '/tmp/loaded.md' },
+      status: 'changed',
+    })
+
+    await session.checkForDiskChanges()
+    expect(content.value).toBe('One\nTwo')
+    expect(session.isDirty.value).toBe(false)
+
+    content.value = 'One\nTwo\n'
+    await session.saveDocument()
+    expect(desktopMock.documents.save).toHaveBeenCalledWith({
+      content: 'One\r\nTwo\r\n',
+      path: '/tmp/loaded.md',
+    })
+  })
+
   it('handles app command routing', async () => {
     const { session } = createSession()
 

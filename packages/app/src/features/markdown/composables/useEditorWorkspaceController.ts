@@ -76,6 +76,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     currentPath,
     displayName,
     documentKind,
+    fileContent,
     handleAppCommand,
     isDesktop,
     isDirty,
@@ -165,7 +166,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
   })
   const { clearDraft: clearDesktopDraft, restoreStoredDraft: restoreStoredDesktopDraft } =
     useDesktopDraftPersistence({
-      content,
+      content: fileContent,
       currentPath,
       displayName,
       documentKind,
@@ -175,7 +176,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       savedContent,
     })
   const { clearDraft, restoreStoredDraft } = useWebDraftPersistence({
-    content,
+    content: fileContent,
     displayName,
     documentKind,
     isDesktop,
