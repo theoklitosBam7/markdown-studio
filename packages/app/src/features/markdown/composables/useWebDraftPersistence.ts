@@ -8,6 +8,8 @@ import { useDebouncedDraftPersistence } from './useDebouncedDraftPersistence'
 interface StoredDraftPayload {
   content: string
   label: string
+  // Drafts from older versions have no line ending.
+  lineEnding?: string
 }
 
 interface UseWebDraftPersistenceOptions {
@@ -16,9 +18,11 @@ interface UseWebDraftPersistenceOptions {
   documentKind: { value: ActiveDocumentKind } | ComputedRef<ActiveDocumentKind>
   isDesktop: { value: boolean } | ComputedRef<boolean>
   isDirty: { value: boolean } | ComputedRef<boolean>
+  lineEnding: { value: string } | ComputedRef<string>
   restoreDraft: (payload: StoredDraftPayload) => Promise<void>
 }
 
+const LINE_ENDINGS = ['\n', '\r\n', '\r']
 const STORAGE_KEY = 'markdown-studio:web-draft'
 // 1MB limit to stay well under typical 5-10MB localStorage quotas
 const MAX_DRAFT_SIZE_BYTES = 1024 * 1024
@@ -48,6 +52,7 @@ export function readStoredWebDraft(): null | StoredDraftPayload {
     return {
       content: parsed.content,
       label: parsed.label,
+      lineEnding: LINE_ENDINGS.find((lineEnding) => lineEnding === parsed.lineEnding),
     }
   } catch {
     return null
@@ -77,6 +82,7 @@ export function useWebDraftPersistence(options: UseWebDraftPersistenceOptions) {
     buildPayload: () => ({
       content: options.content.value,
       label: options.displayName.value,
+      lineEnding: options.lineEnding.value,
     }),
     isDirty: () => options.isDirty.value,
     onRestore: options.restoreDraft,
@@ -87,6 +93,7 @@ export function useWebDraftPersistence(options: UseWebDraftPersistenceOptions) {
         options.documentKind.value,
         options.isDesktop.value,
         options.isDirty.value,
+        options.lineEnding.value,
       ] as const,
   })
 }

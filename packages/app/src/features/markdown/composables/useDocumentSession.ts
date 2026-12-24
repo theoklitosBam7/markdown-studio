@@ -16,6 +16,8 @@ import { resolveDocumentKind } from '@/utils/documentKind'
 
 import { useDocumentActions } from './useDocumentActions'
 
+const LF = '\n'
+
 interface UseDocumentSessionOptions {
   content: DeepReadonly<ShallowRef<string>>
   replaceContent: (value: string) => void
@@ -28,13 +30,15 @@ interface UseDocumentSessionReturn {
   currentPath: DeepReadonly<ShallowRef<null | string>>
   displayName: ComputedRef<string>
   documentKind: DeepReadonly<ShallowRef<ActiveDocumentKind>>
+  fileContent: ComputedRef<string>
   handleAppCommand: (command: AppCommand) => Promise<void>
   isDesktop: ComputedRef<boolean>
   isDirty: ComputedRef<boolean>
+  lineEnding: DeepReadonly<ShallowRef<string>>
   loadExampleDocument: (input: { content: string; title: string }) => Promise<void>
   openDocument: () => Promise<void>
   openDocumentHandle: (loadHandle: () => Promise<DesktopDocumentHandle | null>) => Promise<void>
-  restoreDraft: (input: { content: string; label: string }) => Promise<void>
+  restoreDraft: (input: { content: string; label: string; lineEnding?: string }) => Promise<void>
   restoreLastOpenedDocument: () => Promise<void>
   restoreWorkspaceDraft: (input: {
     content: string
@@ -56,10 +60,17 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
   const documentKind = shallowRef<ActiveDocumentKind>('markdown')
   const draftLabel = shallowRef<null | string>(null)
   const lastAction = shallowRef('Ready')
+  // The text in the file, with its own line endings. The editor's text area always uses LF.
   const savedContent = shallowRef(options.content.value)
+  const lineEnding = shallowRef(LF)
 
   const { canOpenDocuments, canSaveDocuments, isDesktop } = documents
-  const isDirty = computed(() => options.content.value !== savedContent.value)
+  const savedEditorText = computed(() => toEditorText(savedContent.value))
+  const isDirty = computed(() => options.content.value !== savedEditorText.value)
+  // An unedited document keeps its exact text, because a file can contain mixed line endings.
+  const fileContent = computed(() =>
+    isDirty.value ? options.content.value.replaceAll(LF, lineEnding.value) : savedContent.value,
+  )
   const displayName = computed(() =>
     currentPath.value ? getFileName(currentPath.value) : (draftLabel.value ?? 'Untitled.md'),
   )
@@ -77,6 +88,12 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     document.documentElement.dataset.documentName = displayName.value
   }
 
+  function replaceDocumentText(text: string, savedText = text): void {
+    lineEnding.value = findPredominantLineEnding(savedText) ?? findPredominantLineEnding(text) ?? LF
+    options.replaceContent(toEditorText(text))
+    savedContent.value = savedText
+  }
+
   async function confirmDiscardChanges(): Promise<boolean> {
     if (!isDirty.value || typeof window === 'undefined') {
       return true
@@ -89,12 +106,11 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     const kind = resolveDocumentKind(handle.path)
     const name = getFileName(handle.path)
 
-    options.replaceContent(handle.content)
+    replaceDocumentText(handle.content)
     currentPath.value = handle.path
     currentModifiedAt.value = handle.modifiedAt
     documentKind.value = kind
     draftLabel.value = null
-    savedContent.value = handle.content
     lastAction.value = kind === 'html' ? `Opened ${name} (read-only)` : `Opened ${name}`
     syncDocumentTitle()
   }
@@ -139,8 +155,7 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
       return
     }
 
-    options.replaceContent(check.document.content)
-    savedContent.value = check.document.content
+    replaceDocumentText(check.document.content)
     currentModifiedAt.value = check.document.modifiedAt
     lastAction.value = 'Reloaded from disk'
   }
@@ -166,8 +181,7 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     }
 
     if (!isDirty.value) {
-      options.replaceContent(check.document.content)
-      savedContent.value = check.document.content
+      replaceDocumentText(check.document.content)
       currentModifiedAt.value = check.document.modifiedAt
       lastAction.value = 'Reloaded from disk'
       syncDocumentTitle()
@@ -195,14 +209,19 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     }
   }
 
-  async function restoreDraft(input: { content: string; label: string }): Promise<void> {
+  async function restoreDraft(input: {
+    content: string
+    label: string
+    lineEnding?: string
+  }): Promise<void> {
     if (!(await confirmDiscardChanges())) return
 
-    options.replaceContent(input.content)
+    replaceDocumentText(input.content, '')
+    // The draft text can be a single line, which does not show the line ending of the file.
+    if (input.lineEnding) lineEnding.value = input.lineEnding
     currentPath.value = null
     documentKind.value = resolveDocumentKind(input.label)
     draftLabel.value = input.label || 'Untitled.md'
-    savedContent.value = ''
     lastAction.value = 'Restored local draft'
     syncDocumentTitle()
   }
@@ -215,12 +234,11 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
   }): Promise<void> {
     if (!(await confirmDiscardChanges())) return
 
-    options.replaceContent(input.content)
+    replaceDocumentText(input.content, input.savedContent)
     currentPath.value = input.path
     currentModifiedAt.value = 0
     documentKind.value = resolveDocumentKind(input.path ?? input.label)
     draftLabel.value = input.path ? null : input.label || 'Untitled.md'
-    savedContent.value = input.savedContent
     lastAction.value = 'Restored unsaved changes'
     syncDocumentTitle()
   }
@@ -229,23 +247,21 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     const restored = await documents.restoreLastOpened()
     if (!restored) return
 
-    options.replaceContent(restored.content)
+    replaceDocumentText(restored.content)
     currentPath.value = restored.path
     currentModifiedAt.value = restored.modifiedAt
     documentKind.value = resolveDocumentKind(restored.path)
     draftLabel.value = null
-    savedContent.value = restored.content
     lastAction.value = `Restored ${getFileName(restored.path)}`
     syncDocumentTitle()
   }
 
   async function loadExampleDocument(input: { content: string; title: string }): Promise<void> {
     await documents.clearCurrentDocumentReference()
-    options.replaceContent(input.content)
+    replaceDocumentText(input.content)
     currentPath.value = null
     documentKind.value = 'markdown'
     draftLabel.value = null
-    savedContent.value = input.content
     lastAction.value = `Loaded example: ${input.title}`
     syncDocumentTitle()
   }
@@ -254,8 +270,9 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     if (documentKind.value === 'html') return
     if (!(await confirmSafeToSave())) return
 
+    const text = fileContent.value
     const saved = await documents.save({
-      content: options.content.value,
+      content: text,
       path: currentPath.value,
     })
 
@@ -263,7 +280,7 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
 
     currentPath.value = saved.path
     draftLabel.value = null
-    savedContent.value = options.content.value
+    savedContent.value = text
     lastAction.value = `Saved ${getFileName(saved.path)}`
     await rememberSavedModification()
     syncDocumentTitle()
@@ -272,8 +289,9 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
   async function saveDocumentAs(): Promise<void> {
     if (documentKind.value === 'html') return
 
+    const text = fileContent.value
     const saved = await documents.saveAs({
-      content: options.content.value,
+      content: text,
       suggestedPath: currentPath.value ?? displayName.value,
     })
 
@@ -281,7 +299,7 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
 
     currentPath.value = saved.path
     draftLabel.value = null
-    savedContent.value = options.content.value
+    savedContent.value = text
     lastAction.value = `Saved ${getFileName(saved.path)}`
     await rememberSavedModification()
     syncDocumentTitle()
@@ -291,11 +309,10 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     if (!request?.discardConfirmed && !(await confirmDiscardChanges())) return
 
     await documents.clearCurrentDocumentReference()
-    options.replaceContent('')
+    replaceDocumentText('')
     currentPath.value = null
     documentKind.value = 'markdown'
     draftLabel.value = null
-    savedContent.value = ''
     lastAction.value = 'Started a new document'
     syncDocumentTitle()
   }
@@ -326,9 +343,11 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     currentPath: readonly(currentPath),
     displayName,
     documentKind: readonly(documentKind),
+    fileContent,
     handleAppCommand,
     isDesktop,
     isDirty,
+    lineEnding: readonly(lineEnding),
     loadExampleDocument,
     openDocument,
     openDocumentHandle,
@@ -343,6 +362,20 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
   }
 }
 
+/** Finds the most frequent line ending, so that a save changes the fewest lines of a mixed file. */
+function findPredominantLineEnding(text: string): string | undefined {
+  const counts = new Map<string, number>()
+  for (const [lineEnding] of text.matchAll(/\r\n|\r|\n/g)) {
+    counts.set(lineEnding, (counts.get(lineEnding) ?? 0) + 1)
+  }
+  // The sort is stable, so the first line ending in the text wins when the counts are equal.
+  return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0]
+}
+
 function getFileName(filePath: string): string {
   return filePath.split(/[\\/]/).pop() ?? filePath
+}
+
+function toEditorText(text: string): string {
+  return text.replace(/\r\n|\r/g, LF)
 }

@@ -76,9 +76,11 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     currentPath,
     displayName,
     documentKind,
+    fileContent,
     handleAppCommand,
     isDesktop,
     isDirty,
+    lineEnding,
     loadExampleDocument,
     openDocument,
     openDocumentHandle,
@@ -165,7 +167,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
   })
   const { clearDraft: clearDesktopDraft, restoreStoredDraft: restoreStoredDesktopDraft } =
     useDesktopDraftPersistence({
-      content,
+      content: fileContent,
       currentPath,
       displayName,
       documentKind,
@@ -180,6 +182,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     documentKind,
     isDesktop,
     isDirty,
+    lineEnding,
     restoreDraft,
   })
   const tableInsertion = useTableInsertion({ editorPane })

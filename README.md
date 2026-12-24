@@ -190,6 +190,7 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 
 - **Safe HTML rendering.** Content is sanitized with DOMPurify
 - **File System Access API.** Open and save files directly in supported browsers
+- **Line endings.** Saving keeps the line endings of a file. If you edit a file with mixed line endings, every line gets the most frequent one
 - **Desktop file operations.** Native open, save, and save as in the Electron app
 - **Constrained folder reads.** Every folder listing is resolved with `realpath` and confined to the folder the user opened
 - **Scoped HTML preview assets.** Relative assets in desktop HTML previews use a per-preview grant confined to the HTML Document's folder

@@ -293,6 +293,71 @@ describe('Markdown Studio responsive shell', () => {
     cy.get('.status-bar').should('contain', 'Opened brave-delayed.md')
   })
 
+  it('navigates, replaces and saves in a file with CRLF line endings', () => {
+    const fileText = '# Title\r\n\r\nIntro line\r\n\r\nalpha beta gamma\r\n'
+    const savedTexts: string[] = []
+
+    const stubFile = (win: BrowserWindow) => {
+      const handle = {
+        createWritable: async () => ({
+          close: async () => undefined,
+          write: async (text: string) => {
+            savedTexts.push(text)
+          },
+        }),
+        getFile: async () => new win.File([fileText], 'windows.md', { type: 'text/markdown' }),
+        kind: 'file',
+        name: 'windows.md',
+      } as unknown as FileSystemFileHandle
+      win.showOpenFilePicker = async () => [handle]
+      win.showSaveFilePicker = async () => handle
+    }
+
+    cy.visit('/', { onBeforeLoad: stubFile })
+    clickDocumentAction('Open document')
+
+    cy.contains('.rendered-md p', 'alpha beta gamma').then(($paragraph) => {
+      const paragraph = $paragraph[0]!
+      const word = paragraph.ownerDocument.createRange()
+      word.setStart(paragraph.firstChild!, 7)
+      word.setEnd(paragraph.firstChild!, 8)
+      const wordBounds = word.getBoundingClientRect()
+      const bounds = paragraph.getBoundingClientRect()
+      const isMac = Cypress.platform === 'darwin'
+
+      cy.wrap($paragraph).trigger('mouseover')
+      cy.get('.source-gutter-chip').should('have.text', 'L5')
+      cy.wrap($paragraph).click(
+        wordBounds.left - bounds.left + 1,
+        wordBounds.top - bounds.top + wordBounds.height / 2,
+        { ctrlKey: !isMac, metaKey: isMac },
+      )
+    })
+    cy.get<HTMLTextAreaElement>('.editor-pane textarea').should(($editor) => {
+      const { selectionEnd, selectionStart, value } = $editor[0]!
+      expect(value.slice(selectionStart, selectionEnd)).to.equal('beta')
+    })
+
+    cy.get('.editor-pane textarea').type('{ctrl}h')
+    cy.get('.find-replace-bar__input').first().type('beta')
+    cy.get('.find-replace-bar__input').eq(1).type('BETA')
+    cy.get('button[aria-label="Replace current"]').click()
+    cy.get('.editor-pane textarea').should(
+      'have.value',
+      '# Title\n\nIntro line\n\nalpha BETA gamma\n',
+    )
+
+    const editedText = fileText.replace('beta', 'BETA')
+    cy.window()
+      .its('localStorage')
+      .invoke('getItem', 'markdown-studio:web-draft')
+      .should('include', 'BETA')
+    cy.visit('/', { onBeforeLoad: stubFile })
+    cy.contains('.rendered-md p', 'alpha BETA gamma')
+    clickDocumentAction('Save document')
+    cy.wrap(savedTexts).should('deep.equal', [editedText])
+  })
+
   it('falls back to the browser file input when showOpenFilePicker fails', () => {
     cy.viewport(1280, 900)
     cy.visit('/', {

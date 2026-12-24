@@ -3,7 +3,19 @@ import type { ActiveDocumentKind } from '@/types/document'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { computed, nextTick, shallowRef } from 'vue'
 
+import { useDocumentSession } from '../useDocumentSession'
 import { clearStoredWebDraft, useWebDraftPersistence } from '../useWebDraftPersistence'
+
+function createWebSession() {
+  const content = shallowRef('')
+  const session = useDocumentSession({
+    content,
+    replaceContent: (value) => {
+      content.value = value
+    },
+  })
+  return { content, persistence: useWebDraftPersistence({ ...session, content }), session }
+}
 
 describe('useWebDraftPersistence', () => {
   beforeEach(() => {
@@ -37,6 +49,7 @@ describe('useWebDraftPersistence', () => {
       documentKind: shallowRef<ActiveDocumentKind>('markdown'),
       isDesktop,
       isDirty,
+      lineEnding: shallowRef('\n'),
       restoreDraft,
     })
 
@@ -46,6 +59,38 @@ describe('useWebDraftPersistence', () => {
       content: '# Draft',
       label: 'draft.md',
     })
+  })
+
+  it('keeps the line endings of the file when the draft has no line break', async () => {
+    const beforeReload = createWebSession()
+    await beforeReload.persistence.restoreStoredDraft()
+    await beforeReload.session.openDocumentHandle(async () => ({
+      content: 'One\r\nTwo\r\n',
+      modifiedAt: 0,
+      path: 'windows.md',
+    }))
+    beforeReload.content.value = 'Hello'
+    await vi.advanceTimersByTimeAsync(300)
+
+    const afterReload = createWebSession()
+    await afterReload.persistence.restoreStoredDraft()
+    expect(afterReload.content.value).toBe('Hello')
+    afterReload.content.value = 'Hello\nWorld'
+
+    expect(afterReload.session.fileContent.value).toBe('Hello\r\nWorld')
+  })
+
+  it('ignores an unknown line ending in a stored draft', async () => {
+    window.localStorage.setItem(
+      'markdown-studio:web-draft',
+      JSON.stringify({ content: 'One\r\nTwo', label: 'draft.md', lineEnding: 'text' }),
+    )
+
+    const { content, persistence, session } = createWebSession()
+    await persistence.restoreStoredDraft()
+
+    expect(content.value).toBe('One\nTwo')
+    expect(session.fileContent.value).toBe('One\r\nTwo')
   })
 
   it('skips restoring drafts in desktop mode', async () => {
@@ -66,6 +111,7 @@ describe('useWebDraftPersistence', () => {
       documentKind: shallowRef<ActiveDocumentKind>('markdown'),
       isDesktop: shallowRef(true),
       isDirty,
+      lineEnding: shallowRef('\n'),
       restoreDraft,
     })
 
@@ -84,6 +130,7 @@ describe('useWebDraftPersistence', () => {
       documentKind: shallowRef<ActiveDocumentKind>('markdown'),
       isDesktop: shallowRef(false),
       isDirty,
+      lineEnding: shallowRef('\n'),
       restoreDraft: vi.fn(),
     })
 
@@ -98,6 +145,7 @@ describe('useWebDraftPersistence', () => {
     expect(JSON.parse(window.localStorage.getItem('markdown-studio:web-draft') ?? '')).toEqual({
       content: '# Updated',
       label: 'updated.md',
+      lineEnding: '\n',
     })
   })
 
@@ -110,6 +158,7 @@ describe('useWebDraftPersistence', () => {
       documentKind: shallowRef<ActiveDocumentKind>('markdown'),
       isDesktop: shallowRef(false),
       isDirty,
+      lineEnding: shallowRef('\n'),
       restoreDraft: vi.fn(),
     })
 
@@ -136,6 +185,7 @@ describe('useWebDraftPersistence', () => {
       documentKind,
       isDesktop: shallowRef(false),
       isDirty,
+      lineEnding: shallowRef('\n'),
       restoreDraft: vi.fn(),
     })
 
@@ -163,6 +213,7 @@ describe('useWebDraftPersistence', () => {
       documentKind: shallowRef<ActiveDocumentKind>('html'),
       isDesktop: shallowRef(false),
       isDirty: shallowRef(true),
+      lineEnding: shallowRef('\n'),
       restoreDraft: vi.fn(),
     })
 
