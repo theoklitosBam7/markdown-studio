@@ -173,7 +173,8 @@
   color: var(--md-doc-text-muted);
 }
 
-.markdown-document blockquote p {
+.markdown-document blockquote p,
+.markdown-document blockquote .math-display {
   margin: 0;
 }
 
@@ -359,6 +360,35 @@
   border-radius: 8px;
 }
 
+/* A wide equation scrolls inside its block. The padding keeps tall symbols out of the clipped edge. */
+.markdown-document .math-display {
+  margin: 0.9em 0;
+  padding: 8px 0;
+  overflow: auto hidden;
+}
+
+.markdown-document .math-display .katex-display {
+  margin: 0;
+}
+
+.markdown-document .math-error {
+  color: var(--md-doc-error-text);
+  font-size: 0.85em;
+}
+
+.markdown-document .math-error code {
+  border-color: var(--md-doc-error-border);
+  background: var(--md-doc-error-bg);
+  font-size: 1em;
+  white-space: pre-wrap;
+}
+
+.markdown-document .math-display .math-error code {
+  display: block;
+  width: fit-content;
+  margin-bottom: 4px;
+}
+
 @media (max-width: 700px) {
   .markdown-document {
     font-size: 15px;
@@ -390,11 +420,16 @@
     print-color-adjust: exact;
   }
 
+  .markdown-document .math-display {
+    overflow: visible;
+  }
+
   .markdown-document pre,
   .markdown-document code,
   .markdown-document th,
   .markdown-document td,
   .markdown-document tr:nth-child(even) td,
+  .markdown-document .math-display,
   .markdown-document .mermaid-wrap,
   .markdown-document blockquote {
     break-inside: avoid;

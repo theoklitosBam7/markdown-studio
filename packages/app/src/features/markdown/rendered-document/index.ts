@@ -22,7 +22,7 @@ export interface RenderedDiagram {
 }
 
 export interface RenderedMarkdownDiagnostic {
-  code: 'mermaid-render-failed'
+  code: 'math-render-failed' | 'mermaid-render-failed'
   message: string
   severity: 'warning'
   sourceId?: string
@@ -72,8 +72,9 @@ const EXPORT_THEME_COLORS: Record<Theme, { canvas: string; headerFooter: string;
 }
 const MAX_HEADER_TITLE_LENGTH = 100
 
-export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): string {
+export async function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): Promise<string> {
   const theme = options.theme ?? 'light'
+  const hasMath = options.bodyHtml.includes('<span class="katex"')
 
   return [
     '<!DOCTYPE html>',
@@ -109,6 +110,7 @@ export function buildExportHtml(options: BuildMarkdownDocumentHtmlOptions): stri
     '      }',
     '    }',
     markdownDocumentCss,
+    ...(hasMath ? [(await import('./mathExportCss')).mathExportCss] : []),
     '  </style>',
     '</head>',
     '<body>',
@@ -189,7 +191,14 @@ export async function renderExport(
   stripRenderedMarkdownSourceAttributes(container)
   const headings = findContentsHeadings(container)
   if (input.hasTableOfContents && headings.length > 0) prependTableOfContents(container, headings)
-  const diagnostics = await renderMermaidBlocks(container, input.theme)
+  const diagnostics: RenderedMarkdownDiagnostic[] = [
+    ...rendered.mathErrors.map((message) => ({
+      code: 'math-render-failed' as const,
+      message,
+      severity: 'warning' as const,
+    })),
+    ...(await renderMermaidBlocks(container, input.theme)),
+  ]
 
   return {
     bodyHtml: container.innerHTML,

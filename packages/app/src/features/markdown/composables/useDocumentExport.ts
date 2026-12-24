@@ -289,7 +289,7 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
   }
 
   async function exportHtml(source: PreparedExport, title: string): Promise<boolean> {
-    const documentHtml = buildExportHtml({
+    const documentHtml = await buildExportHtml({
       bodyHtml: source.bodyHtml,
       theme: preferences.presentation.value.theme,
       title,
@@ -313,7 +313,7 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
     const presentation = preferences.presentation.value
 
     if (desktop.value.isDesktop) {
-      const documentHtml = buildExportHtml({
+      const documentHtml = await buildExportHtml({
         bodyHtml: source.bodyHtml,
         pageRule: createPageRule({ pageSetup, presentation, title }),
         theme: presentation.theme,

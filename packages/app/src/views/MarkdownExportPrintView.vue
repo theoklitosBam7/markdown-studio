@@ -55,7 +55,7 @@ onMounted(async () => {
   await nextTick()
 
   if (printRef.value) {
-    await waitForImages(printRef.value)
+    await waitForAssets(printRef.value)
   }
 
   window.print()
@@ -72,30 +72,33 @@ function cleanup(): void {
   cleanedUp = true
 }
 
-async function waitForImages(root: HTMLElement): Promise<void> {
-  const images = Array.from(root.querySelectorAll('img'))
-  const pending = images.filter((image) => !image.complete)
+/**
+ * Waits at most 5 seconds for images, which can come from a slow external server.
+ * Fonts have no limit because equations print incorrectly without them. A failed font request
+ * also ends the wait.
+ */
+async function waitForAssets(root: HTMLElement): Promise<void> {
+  // Browsers request a font when the layout first needs it.
+  root.getBoundingClientRect()
+  const pendingImages = [...root.querySelectorAll('img')].filter((image) => !image.complete)
 
-  if (pending.length === 0) {
-    return Promise.resolve()
-  }
-
-  await Promise.race([
-    Promise.all(
-      pending.map(
-        (image_1) =>
-          new Promise<void>((resolve) => {
-            const done = () => resolve()
-            image_1.addEventListener('error', done, { once: true })
-            image_1.addEventListener('load', done, { once: true })
-          }),
+  await Promise.all([
+    document.fonts.ready,
+    Promise.race([
+      Promise.all(
+        pendingImages.map(
+          (image) =>
+            new Promise<void>((resolve) => {
+              image.addEventListener('error', () => resolve(), { once: true })
+              image.addEventListener('load', () => resolve(), { once: true })
+            }),
+        ),
       ),
-    ),
-    new Promise<void>((resolve_1) => {
-      window.setTimeout(resolve_1, 5000)
-    }),
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 5000)
+      }),
+    ]),
   ])
-  return undefined
 }
 </script>
 
@@ -118,6 +121,7 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 </template>
 
 <style>
+@import 'katex/dist/katex.min.css';
 @import '@/features/markdown/styles/markdown-document.css';
 </style>
 

@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { type DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
@@ -17,6 +17,26 @@ import { renderPreview, resetDiagramCacheForTests } from '../../rendered-documen
 import PreviewPane from '../PreviewPane.vue'
 
 afterEach(resetDiagramCacheForTests)
+
+/** jsdom has no layout, so the test supplies the caret position in the element's first text. */
+async function modifierClick(
+  target: Omit<DOMWrapper<Element>, 'exists'>,
+  offset: number,
+): Promise<void> {
+  const caretPosition = Object.getOwnPropertyDescriptor(document, 'caretPositionFromPoint')
+  Object.defineProperty(document, 'caretPositionFromPoint', {
+    configurable: true,
+    value: () => ({ offset, offsetNode: target.element.firstChild }),
+  })
+  const modifier = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+    ? { metaKey: true }
+    : { ctrlKey: true }
+  try {
+    await target.trigger('click', { clientX: 10, clientY: 10, ...modifier })
+  } finally {
+    restoreProperty(document, 'caretPositionFromPoint', caretPosition)
+  }
+}
 
 describe('PreviewPane', () => {
   const appWindow = window as AppWindow
@@ -477,28 +497,41 @@ describe('PreviewPane', () => {
     await flushPromises()
     await nextTick()
 
-    const paragraph = wrapper.get('.rendered-md p').element as HTMLElement
-    const caretPosition = Object.getOwnPropertyDescriptor(document, 'caretPositionFromPoint')
-    Object.defineProperty(document, 'caretPositionFromPoint', {
-      configurable: true,
-      value: () => ({ offset: 7, offsetNode: paragraph.firstChild }),
-    })
-    try {
-      const modifier = /mac|iphone|ipad|ipod/i.test(navigator.platform)
-        ? { metaKey: true }
-        : { ctrlKey: true }
-      await wrapper
-        .get('.rendered-md p')
-        .trigger('click', { clientX: 10, clientY: 10, ...modifier })
-      expect(wrapper.emitted('jumpToOffset')).toEqual([
-        [content.indexOf('beta'), content.indexOf('beta') + 'beta'.length],
-      ])
+    await modifierClick(wrapper.get('.rendered-md p'), 7)
+    expect(wrapper.emitted('jumpToOffset')).toEqual([
+      [content.indexOf('beta'), content.indexOf('beta') + 'beta'.length],
+    ])
 
-      await wrapper.get('.rendered-md p').trigger('dblclick')
-      expect(wrapper.emitted('jumpToOffset')).toHaveLength(1)
-    } finally {
-      restoreProperty(document, 'caretPositionFromPoint', caretPosition)
+    await wrapper.get('.rendered-md p').trigger('dblclick')
+    expect(wrapper.emitted('jumpToOffset')).toHaveLength(1)
+  })
+
+  it('jumps from inline math to its block and from display math to its equation', async () => {
+    const content = 'First\n\nThe x in $y+x$\n\n$$\ny+x\n$$'
+    const rendered = renderPreview({ content })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: rendered.bodyHtml,
+          sourceContent: content,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+    await nextTick()
+
+    for (const symbol of wrapper.findAll('.rendered-md .katex-html .mathnormal')) {
+      if (symbol.text() === 'x') await modifierClick(symbol, 0)
     }
+
+    // The word "x" also appears as text, so a word search would select the wrong position.
+    expect(wrapper.emitted('jumpToOffset')).toEqual([
+      [content.indexOf('The x')],
+      [content.indexOf('$$')],
+    ])
   })
 
   it('highlights the active caret block and hides source indicators when disabled', async () => {

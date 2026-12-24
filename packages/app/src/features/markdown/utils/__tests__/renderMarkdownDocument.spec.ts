@@ -45,8 +45,8 @@ describe('renderMarkdownDocument', () => {
     }
   })
 
-  it('builds a complete html document and export filenames', () => {
-    const documentHtml = buildMarkdownDocumentHtml({
+  it('builds a complete html document and export filenames', async () => {
+    const documentHtml = await buildMarkdownDocumentHtml({
       bodyHtml: '<h1>Export</h1>',
       title: 'Export',
     })

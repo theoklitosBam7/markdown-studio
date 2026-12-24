@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import {
+  restoreProperty,
+  trackMountedWrapper,
+  unmountTrackedWrappers,
+} from '@/__tests__/testEnvironment'
 
 import MarkdownExportPrintView from '../MarkdownExportPrintView.vue'
 
@@ -16,14 +20,23 @@ function createRouterForTest() {
   })
 }
 
+// jsdom has no font loading interface.
+const fontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts')
+
+function stubFonts(ready: Promise<void>): void {
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } })
+}
+
 describe('MarkdownExportPrintView', () => {
   beforeEach(() => {
+    stubFonts(Promise.resolve())
     window.localStorage.clear()
     vi.clearAllMocks()
   })
 
   afterEach(() => {
     unmountTrackedWrappers()
+    restoreProperty(document, 'fonts', fontsDescriptor)
     vi.useRealTimers()
     vi.restoreAllMocks()
     window.localStorage.clear()
@@ -96,6 +109,28 @@ describe('MarkdownExportPrintView', () => {
     expect(css).toContain('color-scheme: dark')
     expect(css).toContain('content: "\\3c \\2f style\\3e Report"')
     expect(css).toContain('counter(pages)')
+  })
+
+  it('waits for slow fonts after the image time limit', async () => {
+    const router = createRouterForTest()
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    stubFonts(promise)
+    window.localStorage.setItem(
+      `${PRINT_JOB_KEY}job-4`,
+      JSON.stringify({ bodyHtml: '<p>Body</p>', title: 'Export' }),
+    )
+    vi.useFakeTimers()
+    await router.push('/export/print?job=job-4')
+    await router.isReady()
+    trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(printSpy).not.toHaveBeenCalled()
+
+    resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(printSpy).toHaveBeenCalledTimes(1)
   })
 
   it('prints after image readiness times out', async () => {

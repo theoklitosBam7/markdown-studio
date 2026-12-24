@@ -45,8 +45,9 @@ import {
   getDefaultMarkdownPath,
 } from '@markdown-studio/desktop-contract/validation'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import type { HtmlPreviewAssetGrants } from '../html-asset-protocol'
 
@@ -77,6 +78,8 @@ const PDF_FILTERS = [
   { extensions: ['*'], name: 'All Files' },
 ]
 const DOCUMENT_STATE_FILE = 'document-state.json'
+/** The only local file that each PDF export window can read, by its web contents ID. */
+const exportDocumentUrls = new Map<number, string>()
 
 interface DocumentState {
   documentFolderPaths?: string[]
@@ -129,9 +132,24 @@ export async function exportPdf(
       sandbox: true,
     },
   }) as BrowserWindow
+  const { id: webContentsId, session } = exportWindow.webContents
+  let temporaryDirectory: null | string = null
 
   try {
-    await exportWindow.loadURL(toDataUrl(input.documentHtml))
+    temporaryDirectory = await mkdtemp(join(app.getPath('temp'), 'markdown-studio-export-'))
+    const documentPath = join(temporaryDirectory, 'document.html')
+    // Chromium rejects a data: URL above 2 MB, and embedded math fonts use part of that limit.
+    await writeFile(documentPath, input.documentHtml, 'utf8')
+
+    // A page from a file can request other local files, so allow it to read only itself.
+    // The session keeps one listener, so every export registers the same rule.
+    exportDocumentUrls.set(webContentsId, pathToFileURL(documentPath).href)
+    session.webRequest.onBeforeRequest({ urls: ['file://*'] }, (details, callback) => {
+      const documentUrl = exportDocumentUrls.get(details.webContentsId ?? -1)
+      callback({ cancel: documentUrl !== undefined && details.url !== documentUrl })
+    })
+
+    await exportWindow.loadFile(documentPath)
     const pdf = await exportWindow.webContents.printToPDF({
       preferCSSPageSize: true,
       printBackground: true,
@@ -145,6 +163,9 @@ export async function exportPdf(
     if (!exportWindow.isDestroyed()) {
       exportWindow.destroy()
     }
+    exportDocumentUrls.delete(webContentsId)
+    if (exportDocumentUrls.size === 0) session.webRequest.onBeforeRequest(null)
+    if (temporaryDirectory) await removeTemporaryDirectory(temporaryDirectory)
   }
 }
 
@@ -489,6 +510,16 @@ async function rememberLastOpenedPathSafe(filePath: string): Promise<void> {
   }
 }
 
+/** A cleanup failure must not replace the result of the export. */
+async function removeTemporaryDirectory(path: string): Promise<void> {
+  try {
+    // Windows can keep a file locked for a moment after its window closes.
+    await rm(path, { force: true, maxRetries: 3, recursive: true })
+  } catch (error) {
+    console.warn('Failed to remove the temporary export folder', error)
+  }
+}
+
 async function saveWorkspaceDraft(payload: unknown): Promise<void> {
   const input = assertWorkspaceDraftInput(payload)
   const state = await readDocumentState()
@@ -498,10 +529,6 @@ async function saveWorkspaceDraft(payload: unknown): Promise<void> {
     version: 1,
   }
   await writeDocumentState(state)
-}
-
-function toDataUrl(documentHtml: string): string {
-  return `data:text/html;charset=utf-8,${encodeURIComponent(documentHtml)}`
 }
 
 async function writeDocumentState(state: DocumentState): Promise<void> {

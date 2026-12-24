@@ -415,6 +415,12 @@ function handleSourceClick(event: MouseEvent): void {
   const safeBlockEnd = readSourceOffset(sourceElement, 'sourceEnd') ?? blockStart
   event.preventDefault()
 
+  // The visual layout of an equation does not follow the order of its source.
+  if (targetElement?.closest('.katex')) {
+    emit('jumpToOffset', blockStart)
+    return
+  }
+
   const caretDocument = document as unknown as {
     caretPositionFromPoint?: (x: number, y: number) => { offset: number; offsetNode: Node } | null
     caretRangeFromPoint?: (x: number, y: number) => null | Range
@@ -460,7 +466,7 @@ function handleViewportResize(): void {
 
 function hydrateSourceAnchors(): void {
   const candidateElements = previewRef.value?.querySelectorAll<HTMLElement>(
-    'h1, h2, h3, h4, h5, h6, p, blockquote, li, table, pre, hr, .mermaid-wrap, .html-block',
+    'h1, h2, h3, h4, h5, h6, p, blockquote, li, table, pre, hr, .mermaid-wrap, .math-display, .html-block',
   )
   if (!candidateElements) return
 
@@ -521,6 +527,10 @@ function isMatchingElement(entry: MarkdownSourceMapEntry, element: Element): boo
 
   if (entry.type === 'code') {
     return element.tagName === 'PRE' || element.classList.contains('mermaid-wrap')
+  }
+
+  if (entry.type === 'displayMath') {
+    return element.classList.contains('math-display')
   }
 
   if (entry.type === 'hr') {
@@ -741,6 +751,7 @@ defineExpose({ revealSelectionInEditor, scrollToSourceOffset })
 </template>
 
 <style>
+@import 'katex/dist/katex.min.css';
 @import '../styles/markdown-document.css';
 </style>
 

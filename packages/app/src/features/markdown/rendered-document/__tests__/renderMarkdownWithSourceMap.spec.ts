@@ -176,4 +176,119 @@ describe('renderMarkdownWithSourceMap', () => {
     expect(sourceMap[1]?.start).toBe('Repeat me\n\n'.length)
     expect(sourceMap[0]?.id).not.toBe(sourceMap[1]?.id)
   })
+
+  it.each([
+    ['$x*y*z$', ['x∗y∗z']],
+    ['*See $a*b$ here* and $c_1$ _now_', ['a∗b', 'c1']],
+    ['**$5** and **$6**', []],
+    ['Costs $5 and $10', []],
+    ['Costs $5/month, or $50/year ($10 off)', []],
+    ['Costs \\$5 and $x$', ['x']],
+    ['$a \\$ b$', ['a$b']],
+    ['$ x$ and $x $', []],
+    ['$x\\ $ and $y$', ['y']],
+    ['$x$2', []],
+    ['`$x$` and ``$y$``', []],
+    ['Inline $$x^2$$ display', ['x2']],
+    ['# Energy $E$', ['E']],
+    ['| A |\n| - |\n| $x$ |', ['x']],
+  ])('finds inline math in %j', (content, expected) => {
+    const { html, mathErrors } = renderMarkdownWithSourceMap(content)
+
+    expect(readMath(html)).toEqual(expected)
+    expect(mathErrors).toEqual([])
+  })
+
+  it('keeps display math together and maps it to its source lines', () => {
+    const matrix = '$$\n\\begin{matrix}\na & b \\\\\nc & d\n\\end{matrix}\n$$'
+    const spaced = '$$\na\n\n+ b\n$$'
+    const content = [
+      'Before',
+      matrix,
+      '',
+      spaced,
+      '',
+      '- item',
+      '',
+      '  $$',
+      '  x',
+      '  $$',
+      '',
+      '> $$y$$',
+    ].join('\n')
+
+    const { html, sourceMap } = renderMarkdownWithSourceMap(content)
+
+    expect(readMath(html)).toEqual(['abcd', 'a+b', 'x', 'y'])
+    expect(
+      sourceMap
+        .filter(({ type }) => type === 'displayMath')
+        .map(({ end, start }) => content.slice(start, end).trimEnd()),
+    ).toEqual([matrix, spaced, '  $$\n  x\n  $$', '> $$y$$'])
+
+    const container = document.createElement('div')
+    container.innerHTML = html
+    expect(
+      [...container.querySelectorAll<HTMLElement>('.math-display')].map((element) =>
+        Number(element.dataset.sourceStart),
+      ),
+    ).toEqual(sourceMap.filter(({ type }) => type === 'displayMath').map(({ start }) => start))
+  })
+
+  it('accepts a TeX space at the end of display math', () => {
+    const { html, mathErrors } = renderMarkdownWithSourceMap('$$x\\ $$\n\nThen $$y\\ $$ inline')
+
+    expect(mathErrors).toEqual([])
+    expect(readMath(html).map((math) => math.trim())).toEqual(['x', 'y'])
+  })
+
+  it.each([
+    ['a code fence', '```\n$$\nx\n$$\n```'],
+    ['an indented code block', '    $$\n    x\n    $$'],
+    ['separate code fences', '$$ is the process ID.\n\n```sh\necho $$\n```'],
+    ['an unclosed equation', 'Text\n$$\nx'],
+    ['an empty equation', '$$\n\n$$'],
+  ])('leaves dollar signs in %s as text', (_, content) => {
+    const { html, sourceMap } = renderMarkdownWithSourceMap(content)
+
+    expect(readMath(html)).toEqual([])
+    expect(sourceMap.map(({ type }) => type)).not.toContain('displayMath')
+  })
+
+  it.each([
+    ['inline', 'Text $\\frac{a$ and $b$', '$\\frac{a$'],
+    ['display', '$$\n\\frac{a\n$$\n\nThen $b$', '$$\n\\frac{a\n$$'],
+  ])('reports invalid %s math next to its source', (_, content, source) => {
+    const { html, mathErrors } = renderMarkdownWithSourceMap(content)
+    const container = document.createElement('div')
+    container.innerHTML = html
+
+    expect(container.querySelector('.math-error code')?.textContent).toBe(source)
+    expect(mathErrors).toEqual([expect.stringMatching(/\S/)])
+    expect(container.querySelector('.math-error')?.textContent).toContain(
+      `Math error: ${mathErrors[0]}`,
+    )
+    expect(readMath(html)).toEqual(['b'])
+  })
+
+  it.each([
+    '\\href{javascript:alert(1)}{x}',
+    '\\url{https://example.com}',
+    '\\includegraphics{https://example.com/a.png}',
+    '\\htmlStyle{position: fixed}{x}',
+    '\\htmlId{app}{x}',
+  ])('rejects the untrusted command in %s', (source) => {
+    const { html, mathErrors } = renderMarkdownWithSourceMap(`$${source}$`)
+    const command = source.slice(0, source.indexOf('{'))
+
+    expect(mathErrors).toEqual([`${command} is not available in math`])
+    expect(html).not.toMatch(/<(?:a|img)\b|position: fixed;|id="app"/)
+  })
 })
+
+/** Reads the MathML text. KaTeX writes `*` as the operator ∗ and adds no TeX to it. */
+function readMath(html: string): string[] {
+  const container = document.createElement('div')
+  container.innerHTML = html
+  return [...container.querySelectorAll('math')].map((math) => math.textContent)
+}

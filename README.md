@@ -176,6 +176,7 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 - **HTML Document preview.** Open a `.html` or `.htm` file in a read-only sandboxed frame. Scripts stay off until you enable them for the active preview. Desktop previews load local styles, images, fonts, and media from the file's folder.
 - **Readable code blocks.** Fenced code shows syntax highlighting and its language, and Live Preview adds Copy Code and optional line numbers
 - **Mermaid diagram support.** Create flowcharts, sequence diagrams, ER diagrams, and Gantt charts using simple text syntax
+- **Mathematical notation.** Write inline and display equations with TeX commands, and export them with their fonts
 - **Theme switching.** Toggle between light and dark modes with smooth animated transitions
 - **Document statistics.** Track word, character, line, and diagram counts in real time
 - **Example documents.** Load pre-made templates to learn Markdown or Mermaid syntax
@@ -257,11 +258,31 @@ Select **Copy** on a code block in Live Preview to copy its code. The copy conta
 
 To show line numbers beside code blocks, open the Command Palette and run **Show Code Line Numbers in Live Preview**. Run **Hide Code Line Numbers in Live Preview** to remove them. Markdown Studio saves this choice on this device. Exports never show line numbers or the Copy control.
 
+### Writing Math
+
+Write TeX commands between dollar signs. Live Preview and HTML and PDF Export show the equations, and they work offline.
+
+```markdown
+The area of a circle is $A = \pi r^2$.
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+```
+
+Inline math uses single dollar signs. The opening `$` must have no space after it. The closing `$` must have no space before it and no digit after it, so `$5 and $10` stays text. Write `\$` for a dollar sign that must not start an equation.
+
+Display math uses double dollar signs. Start it on its own line and leave nothing after the closing `$$`. It can contain blank lines. Inside a sentence, `$$...$$` still renders as display math, but Source Navigation goes to its paragraph. Dollar signs in inline code and code blocks stay text.
+
+In a table, write `\vert` instead of `|`, because `|` ends the cell.
+
+An invalid equation shows its source and an error, and the rest of the document still renders. Commands that add links, images, or HTML, such as `\href` and `\includegraphics`, are not available. See the [KaTeX documentation](https://katex.org/docs/supported.html) for the supported commands.
+
 ### Exporting Documents
 
 Choose **Export HTML** or **Export PDF** from the Export menu, the Command Palette, or the desktop **File** menu. On mobile, choose **Export as HTML** from the menu. The export settings open before Markdown Studio writes any output. Select **Export** to continue, or **Cancel** to stop without creating a file.
 
-The document title defaults to the file name and applies to one export. It does not change the suggested file name for HTML files or desktop PDFs. In the web app, your browser can use the title as the PDF file name. The dialog also lists diagrams that could not be rendered. You can export anyway, and the document shows an error in place of each one.
+The document title defaults to the file name and applies to one export. It does not change the suggested file name for HTML files or desktop PDFs. In the web app, your browser can use the title as the PDF file name. The dialog also lists equations and diagrams that could not be rendered. You can export anyway, and the document shows an error in place of each one.
 
 Choose a **Light** or **Dark** document theme for HTML and PDF. The theme also applies to diagrams, and it does not depend on the theme of the app. Turn on **Table of contents** to add a list of links to heading levels 1 to 3 at the top of the document.
 
@@ -311,6 +332,7 @@ Click the "Examples" button in the toolbar to browse and load pre-made templates
 - **Entity relationship diagram.** Blog platform database schema
 - **Gantt chart.** Product launch timeline
 - **Full kitchen-sink.** Complete Markdown feature demonstration
+- **Mathematical notation.** Inline and display equations
 
 The kitchen-sink example loads by default on first visit.
 
@@ -400,6 +422,7 @@ packages/cli/              # NPX launcher package
 - **Marked.** Markdown parser and compiler
 - **DOMPurify.** HTML sanitization
 - **Mermaid.** Diagram generation from text
+- **KaTeX.** Math rendering
 - **Electron.** Cross-platform desktop app framework
 - **Vite+.** Unified toolchain for dev, build, test, lint, and format
 - **electron-builder.** Packaging and distribution

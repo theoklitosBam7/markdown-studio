@@ -1,8 +1,9 @@
 // @vitest-environment node
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import type { DesktopHtmlPreviewAssetGrantResult } from '@markdown-studio/desktop-contract/types'
@@ -14,20 +15,37 @@ import {
   DOCUMENTS_RESTORE_WORKSPACE_DRAFT_CHANNEL,
   DOCUMENTS_SAVE_AS_CHANNEL,
   DOCUMENTS_SAVE_WORKSPACE_DRAFT_CHANNEL,
+  EXPORTS_PDF_CHANNEL,
   HTML_PREVIEW_RELEASE_ASSET_GRANT_CHANNEL,
   HTML_PREVIEW_REQUEST_ASSET_GRANT_CHANNEL,
 } from '@markdown-studio/desktop-contract/channels'
 
-const { handlers, setUserDataPath, showOpenDialog, showSaveDialog } = vi.hoisted(() => ({
-  handlers: new Map<string, (...args: unknown[]) => unknown>(),
-  setUserDataPath: vi.fn(),
-  showOpenDialog: vi.fn(),
-  showSaveDialog: vi.fn(),
-}))
+const { exportPage, handlers, setUserDataPath, showOpenDialog, showSaveDialog } = vi.hoisted(
+  () => ({
+    exportPage: { load: vi.fn(), onBeforeRequest: vi.fn(), printToPDF: vi.fn(), windowCount: 0 },
+    handlers: new Map<string, (...args: unknown[]) => unknown>(),
+    setUserDataPath: vi.fn(),
+    showOpenDialog: vi.fn(),
+    showSaveDialog: vi.fn(),
+  }),
+)
 
 vi.mock('electron', () => ({
   app: { getPath: () => setUserDataPath() },
-  BrowserWindow: class {},
+  BrowserWindow: class {
+    webContents = {
+      id: ++exportPage.windowCount,
+      printToPDF: exportPage.printToPDF,
+      session: { webRequest: { onBeforeRequest: exportPage.onBeforeRequest } },
+    }
+    destroy() {}
+    isDestroyed() {
+      return false
+    }
+    loadFile(path: string) {
+      return exportPage.load(path, this.webContents.id)
+    }
+  },
   dialog: { showOpenDialog, showSaveDialog },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
@@ -316,5 +334,113 @@ describe('HTML preview asset grant IPC', () => {
     url.pathname = `${url.pathname}site.css`
     const response = await assetGrants.handleRequest(new Request(url))
     expect(response.status).toBe(404)
+  })
+})
+
+describe('PDF Export IPC', () => {
+  const documentHtml = `<!DOCTYPE html><p>${'x'.repeat(3 * 1024 * 1024)}</p>`
+  let loadedPath: string
+
+  async function exportDocument() {
+    return (await handlers.get(EXPORTS_PDF_CHANNEL)?.(
+      {},
+      { documentHtml, documentTitle: 'Large', suggestedPath: 'large.pdf' },
+    )) as { path: string }
+  }
+
+  beforeEach(() => {
+    exportPage.onBeforeRequest.mockReset()
+    exportPage.printToPDF.mockReset().mockResolvedValue(Buffer.from('%PDF'))
+    exportPage.load.mockReset().mockImplementation(async (path: string) => {
+      loadedPath = path
+    })
+    showSaveDialog.mockResolvedValue({
+      canceled: false,
+      filePath: join(temporaryDirectory, 'large.pdf'),
+    })
+  })
+
+  // Chromium rejects a data: URL above 2 MB, so the page must load from a file.
+  it('prints a document above 2 MB and removes its temporary file', async () => {
+    let loadedHtml = ''
+    exportPage.load.mockImplementation(async (path: string) => {
+      loadedPath = path
+      loadedHtml = await readFile(path, 'utf8')
+    })
+
+    await expect(exportDocument()).resolves.toEqual({ path: join(temporaryDirectory, 'large.pdf') })
+
+    expect(loadedHtml === documentHtml).toBe(true)
+    await expect(readFile(loadedPath)).rejects.toThrow('ENOENT')
+    expect(await readdir(temporaryDirectory)).toEqual(['large.pdf'])
+  })
+
+  it('removes the temporary file after a failed export', async () => {
+    exportPage.printToPDF.mockRejectedValue(new Error('Printing failed'))
+
+    await expect(exportDocument()).rejects.toThrow('Failed to export PDF')
+
+    await expect(readFile(loadedPath)).rejects.toThrow('ENOENT')
+    expect(await readdir(temporaryDirectory)).toEqual([])
+  })
+
+  it.each([
+    ['a finished', undefined, 'large.pdf'],
+    ['a failed', new Error('Printing failed'), 'Failed to export PDF'],
+  ])('keeps the result of %s export when cleanup fails', async (_, printError, expected) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    if (printError) exportPage.printToPDF.mockRejectedValue(printError)
+    exportPage.load.mockImplementation(async (path: string) => {
+      loadedPath = path
+      // A read-only folder keeps its file, so the cleanup cannot remove it.
+      await chmod(dirname(path), 0o500)
+    })
+
+    const result = await exportDocument()
+      .then(({ path }) => basename(path))
+      .catch((error: Error) => error.message)
+    await chmod(dirname(loadedPath), 0o700)
+
+    expect(result).toContain(expected)
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('stops each exported page from reading other local files while another export runs', async () => {
+    const mainWindowId = 0
+    const pages: { finish: () => void; id: number; url: string }[] = []
+    exportPage.load.mockImplementation(
+      (path: string, id: number) =>
+        new Promise<void>((finish) => {
+          pages.push({ finish, id, url: pathToFileURL(path).href })
+        }),
+    )
+    // Electron keeps only the last listener of a session.
+    const isBlocked = (url: string, webContentsId: number) => {
+      const listener = exportPage.onBeforeRequest.mock.lastCall?.at(-1)
+      const callback = vi.fn()
+      listener?.({ url, webContentsId }, callback)
+      return callback.mock.calls[0]?.[0].cancel ?? false
+    }
+
+    const firstExport = exportDocument()
+    await vi.waitFor(() => expect(pages).toHaveLength(1))
+    const secondExport = exportDocument()
+    await vi.waitFor(() => expect(pages).toHaveLength(2))
+
+    for (const { id, url } of pages) {
+      expect(isBlocked(url, id)).toBe(false)
+      expect(isBlocked('file:///etc/hosts', id)).toBe(true)
+      expect(isBlocked('file://host/share/a.png', id)).toBe(true)
+    }
+    expect(isBlocked('file:///app/index.js', mainWindowId)).toBe(false)
+
+    pages[1]?.finish()
+    await secondExport
+    expect(isBlocked('file:///etc/hosts', pages[0]!.id)).toBe(true)
+
+    pages[0]?.finish()
+    await firstExport
+    expect(isBlocked('file:///app/index.js', mainWindowId)).toBe(false)
   })
 })

@@ -28,6 +28,11 @@ const documentCss = readFileSync(
   'utf8',
 )
 
+const katexCss = readFileSync(
+  path.resolve(process.cwd(), 'packages/app/node_modules/katex/dist/katex.min.css'),
+  'utf8',
+)
+
 afterEach(resetDiagramCacheForTests)
 
 describe('Rendered Markdown Document', () => {
@@ -364,8 +369,93 @@ describe('Rendered Markdown Document', () => {
     }
   })
 
-  it('builds standalone html around a rendered markdown body', () => {
-    const html = buildExportHtml({
+  it.each(['desktop', 'web'] as const)(
+    'keeps accessible MathML without stray TeX through %s sanitizing',
+    (runtime) => {
+      const preview = document.createElement('div')
+      preview.innerHTML = sanitizeRenderedMarkdownPreviewHtml(
+        renderPreview({ content: 'Area $\\frac{a}{b}$' }).bodyHtml,
+        runtime,
+      )
+
+      expect(preview.querySelector('math mfrac')?.textContent).toBe('ab')
+      expect(preview.querySelector('math')?.textContent).toBe('ab')
+      expect(preview.querySelector('.katex-html')?.getAttribute('aria-hidden')).toBe('true')
+    },
+  )
+
+  it('exports valid math and reports invalid math without stopping the document', async () => {
+    const rendered = await renderExport({
+      content: 'Valid $x$, invalid $\\frac{a$\n\n$$\ny\n$$\n\nLast paragraph',
+      title: 'Math',
+    })
+    const exported = document.createElement('div')
+    exported.innerHTML = rendered.bodyHtml
+
+    expect([...exported.querySelectorAll('math')].map((math) => math.textContent)).toEqual([
+      'x',
+      'y',
+    ])
+    expect(exported.querySelector('.math-error code')?.textContent).toBe('$\\frac{a$')
+    expect(exported.textContent).toContain('Last paragraph')
+    expect(exported.querySelector('[data-source-start]')).toBeNull()
+    expect(rendered.diagnostics).toEqual([
+      {
+        code: 'math-render-failed',
+        message: expect.stringMatching(/\S/),
+        severity: 'warning',
+      },
+    ])
+  })
+
+  it.each([
+    ['![Graph of $y = x^2$](chart.png)', 'Graph of $y = x^2$'],
+    ['![Bold **$a$** and invalid $\\frac{a$](chart.png)', 'Bold $a$ and invalid $\\frac{a$'],
+  ])('keeps the math source in the image description of %s', async (content, description) => {
+    const preview = document.createElement('div')
+    preview.innerHTML = sanitizeRenderedMarkdownPreviewHtml(
+      renderPreview({ content }).bodyHtml,
+      'web',
+    )
+    const rendered = await renderExport({ content, title: 'Image' })
+    const exported = document.createElement('div')
+    exported.innerHTML = rendered.bodyHtml
+
+    expect(preview.querySelector('img')?.alt).toBe(description)
+    expect(exported.querySelector('img')?.alt).toBe(description)
+    expect(rendered.diagnostics).toEqual([])
+  })
+
+  it('lists the math in a heading once in the table of contents', async () => {
+    const { bodyHtml } = await renderExport({
+      content: '# Energy $E$ today',
+      hasTableOfContents: true,
+      title: 'Math',
+    })
+    const exported = document.createElement('div')
+    exported.innerHTML = bodyHtml
+
+    expect(exported.querySelector('.markdown-contents a')?.textContent).toBe('Energy E today')
+  })
+
+  it('embeds the math fonts only in a document that contains math', async () => {
+    const build = async (content: string) => {
+      const { bodyHtml } = await renderExport({ content, title: 'Math' })
+      return buildExportHtml({ bodyHtml, title: 'Math' })
+    }
+    const withMath = await build('$x$')
+    const embeddedFonts = withMath.match(/url\(data:font\/woff2;base64,[\w+/=]+\)/g)
+
+    expect(embeddedFonts).toHaveLength(katexCss.match(/\.woff2\)/g)?.length ?? 0)
+    // No font can load from a path, because the exported file has no folder beside it.
+    expect(withMath.match(/url\((?!data:)[^)]*\)/g)).toBeNull()
+    for (const content of ['Costs $5', '`<span class="katex">`', '$\\frac{a$']) {
+      expect(await build(content)).not.toContain('KaTeX_')
+    }
+  })
+
+  it('builds standalone html around a rendered markdown body', async () => {
+    const html = await buildExportHtml({
       bodyHtml: '<h1>Export</h1>',
       title: 'Export',
     })
@@ -375,8 +465,8 @@ describe('Rendered Markdown Document', () => {
     expect(html).toContain('markdown-export-frame')
   })
 
-  it('applies the dark theme to the document, the canvas, and the printed page', () => {
-    const html = buildExportHtml({ bodyHtml: '<p>Body</p>', theme: 'dark', title: 'Export' })
+  it('applies the dark theme to the document, the canvas, and the printed page', async () => {
+    const html = await buildExportHtml({ bodyHtml: '<p>Body</p>', theme: 'dark', title: 'Export' })
     const exported = new DOMParser().parseFromString(html, 'text/html')
 
     expect(exported.querySelector('.markdown-document')?.classList).toContain(
@@ -391,7 +481,7 @@ describe('Rendered Markdown Document', () => {
 
   it.each(['light', 'dark'] as const)(
     'prints the %s page, header, and footer in the colors of the document styles',
-    (theme) => {
+    async (theme) => {
       const pageRule = createPageRule({
         pageSetup: A4,
         presentation: {
@@ -402,7 +492,7 @@ describe('Rendered Markdown Document', () => {
         },
         title: 'Notes',
       })
-      const html = buildExportHtml({ bodyHtml: '', pageRule, theme, title: 'Notes' })
+      const html = await buildExportHtml({ bodyHtml: '', pageRule, theme, title: 'Notes' })
       const documentStyles = documentCss
         .split(`.markdown-document-theme--${theme} {`)[1]
         ?.split('}')[0]
