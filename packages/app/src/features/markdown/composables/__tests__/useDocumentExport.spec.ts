@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import {
+  createDiagramResult,
+  trackMountedWrapper,
+  unmountTrackedWrappers,
+} from '@/__tests__/testEnvironment'
 
 import type { AppWindow } from '../../../../browser-window'
 
@@ -406,7 +410,7 @@ describe('useDocumentExport', () => {
     let failSlowRender: (error: Error) => void = () => undefined
     vi.spyOn(mermaid, 'render')
       .mockReturnValueOnce(new Promise((_, reject) => (failSlowRender = reject)))
-      .mockResolvedValue({ diagramType: 'flowchart', svg: '<svg><text>Dark</text></svg>' })
+      .mockResolvedValue(createDiagramResult('<svg><text>Dark</text></svg>'))
     const { exportHtml } = stubDesktop()
     const documentExport = await mountExport()
 

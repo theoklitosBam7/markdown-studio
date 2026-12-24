@@ -358,6 +358,7 @@
   background: var(--md-doc-error-bg);
   border: 1px solid var(--md-doc-error-border);
   border-radius: 8px;
+  white-space: pre-wrap;
 }
 
 /* A wide equation scrolls inside its block. The padding keeps tall symbols out of the clipped edge. */

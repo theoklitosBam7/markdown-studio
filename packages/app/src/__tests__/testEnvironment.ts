@@ -1,3 +1,5 @@
+import type { RenderResult } from 'mermaid'
+
 interface Unmountable {
   unmount: () => void
 }
@@ -16,6 +18,10 @@ interface PointerOptions {
 export function captureVueWarning(...args: Parameters<typeof console.warn>): void {
   if (typeof args[0] !== 'string' || !args[0].startsWith('[Vue warn]')) return
   vueWarnings.push(args.map(String).join(' '))
+}
+
+export function createDiagramResult(svg: string): RenderResult {
+  return { diagramType: 'flowchart', height: 60, svg, warnings: [], width: 120 }
 }
 
 export function dispatchPointer(element: EventTarget, type: string, options: PointerOptions): void {

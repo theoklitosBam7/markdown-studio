@@ -10,6 +10,7 @@ import { resetBrowserDocumentSessionForTests } from '@/features/markdown/composa
 import { resetDiagramCacheForTests } from '@/features/markdown/rendered-document'
 import { generateTableTemplate } from '@/features/markdown/utils/tableTemplate'
 import {
+  createDiagramResult,
   restoreProperty,
   stubShowModal,
   trackMountedWrapper,
@@ -190,10 +191,11 @@ describe('MarkdownStudioView', () => {
       const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
       const writeText = vi.fn().mockResolvedValue(undefined)
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-      vi.spyOn(mermaid, 'render').mockImplementation(async (_, source) => ({
-        diagramType: 'flowchart',
-        svg: `<svg viewBox="0 0 120 60"><text>${source.includes('Second') ? 'Second' : 'First'}</text></svg>`,
-      }))
+      vi.spyOn(mermaid, 'render').mockImplementation(async (_, source) =>
+        createDiagramResult(
+          `<svg viewBox="0 0 120 60"><text>${source.includes('Second') ? 'Second' : 'First'}</text></svg>`,
+        ),
+      )
       try {
         const { wrapper } = await mountMarkdownStudioView()
         const textarea = wrapper.get<HTMLTextAreaElement>('textarea')
