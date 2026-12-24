@@ -34,10 +34,11 @@ interface UseDocumentSessionReturn {
   handleAppCommand: (command: AppCommand) => Promise<void>
   isDesktop: ComputedRef<boolean>
   isDirty: ComputedRef<boolean>
+  lineEnding: DeepReadonly<ShallowRef<string>>
   loadExampleDocument: (input: { content: string; title: string }) => Promise<void>
   openDocument: () => Promise<void>
   openDocumentHandle: (loadHandle: () => Promise<DesktopDocumentHandle | null>) => Promise<void>
-  restoreDraft: (input: { content: string; label: string }) => Promise<void>
+  restoreDraft: (input: { content: string; label: string; lineEnding?: string }) => Promise<void>
   restoreLastOpenedDocument: () => Promise<void>
   restoreWorkspaceDraft: (input: {
     content: string
@@ -208,10 +209,16 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     }
   }
 
-  async function restoreDraft(input: { content: string; label: string }): Promise<void> {
+  async function restoreDraft(input: {
+    content: string
+    label: string
+    lineEnding?: string
+  }): Promise<void> {
     if (!(await confirmDiscardChanges())) return
 
     replaceDocumentText(input.content, '')
+    // The draft text can be a single line, which does not show the line ending of the file.
+    if (input.lineEnding) lineEnding.value = input.lineEnding
     currentPath.value = null
     documentKind.value = resolveDocumentKind(input.label)
     draftLabel.value = input.label || 'Untitled.md'
@@ -340,6 +347,7 @@ export function useDocumentSession(options: UseDocumentSessionOptions): UseDocum
     handleAppCommand,
     isDesktop,
     isDirty,
+    lineEnding: readonly(lineEnding),
     loadExampleDocument,
     openDocument,
     openDocumentHandle,

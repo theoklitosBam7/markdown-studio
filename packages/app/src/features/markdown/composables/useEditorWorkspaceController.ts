@@ -80,6 +80,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     handleAppCommand,
     isDesktop,
     isDirty,
+    lineEnding,
     loadExampleDocument,
     openDocument,
     openDocumentHandle,
@@ -176,11 +177,12 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       savedContent,
     })
   const { clearDraft, restoreStoredDraft } = useWebDraftPersistence({
-    content: fileContent,
+    content,
     displayName,
     documentKind,
     isDesktop,
     isDirty,
+    lineEnding,
     restoreDraft,
   })
   const tableInsertion = useTableInsertion({ editorPane })
