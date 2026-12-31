@@ -1,5 +1,50 @@
 # @markdown-studio/desktop
 
+## 0.17.0
+
+### Minor Changes
+
+- 60a8c23: HTML and PDF Export can use a dark theme and add navigation to the document.
+  
+  - Choose a light or dark document theme, which also applies to diagrams.
+  - Add a table of contents with links to the headings.
+  - Print the document title in the PDF header and page numbers in the PDF footer.
+  - Print short documents from the web app without a blank second page.
+  - Explain in the export settings when the header and footer are not available.
+- 946b73e: HTML and PDF Export open a settings dialog before they create any output.
+  
+  - Set the document title for each HTML or PDF Export.
+  - Choose A4 or Letter, the orientation, and the margins for PDF Export, and keep the choice after restart.
+  - Fill the page width inside the margins in printed and PDF output, where a fixed text width could override the side margins.
+  - Reset the export settings to their defaults.
+  - Show diagrams that could not be rendered before the export starts.
+  - Show an error in the dialog when an export fails or the browser blocks the print window.
+- 0ff72bb: Markdown Documents can contain inline and display equations.
+  
+  - Render TeX math between `$` and `$$` in Live Preview, HTML Export, and PDF Export.
+  - Include the math fonts in exported files and for offline use.
+  - Show an error next to the source of an invalid equation, and list it in the export settings.
+  - Jump from an equation in Live Preview to its source.
+  - Add a Mathematical notation example.
+  - Export desktop PDFs from documents larger than 2 MB.
+- 5580b89: Diagrams use Mermaid 13, which changes their appearance and some label content.
+  
+  - Draw diagrams with the simpler shapes, spacing, and Gantt chart colors of Mermaid 13.
+  - Show the line and position of a syntax error in a diagram.
+  - Show HTML tags in diagram labels as text, except basic tags such as `<b>`, `<i>`, and `<br>`.
+  - Show `fa:` icon codes in diagram labels as text.
+  - Render math in diagram labels with MathJax, and show an invalid equation as its source instead of an error.
+  - Download SVG files with plain colors that other SVG viewers can show.
+
+### Patch Changes
+
+- 42c5134: Files with Windows line endings work correctly in the editor.
+  
+  - Replace the correct text, and select the correct match in Find.
+  - Keep the line endings of the file when you save changes or restore unsaved work.
+  - Use the most frequent line ending on every line when you save changes to a file with mixed line endings.
+  - Select the clicked word in the editor, and show the correct line number next to the block.
+
 ## 0.16.0
 
 ### Minor Changes
