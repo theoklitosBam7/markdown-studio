@@ -6,10 +6,10 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./api": "./src/api.ts",
     "./channels": "./src/channels.ts",
     "./constants": "./src/constants.ts",
-    "./types": "./src/types.ts",
-    "./validation": "./src/validation.ts"
+    "./types": "./src/types.ts"
   },
   "scripts": {
     "test": "vp test run --project desktop-contract"

@@ -1,0 +1,220 @@
+[
+  {
+    "name": "accepts a save without a path",
+    "channel": "documents:save",
+    "payload": { "content": "# Hello", "path": null }
+  },
+  {
+    "name": "rejects a save without a payload",
+    "channel": "documents:save",
+    "payload": null,
+    "error": "Save payload must be an object."
+  },
+  {
+    "name": "rejects a save with content that is not text",
+    "channel": "documents:save",
+    "payload": { "content": 1, "path": null },
+    "error": "Markdown content must be a string."
+  },
+  {
+    "name": "rejects a save that leaves out the path",
+    "channel": "documents:save",
+    "payload": { "content": "# Hello" },
+    "error": "A non-empty file path is required."
+  },
+  {
+    "name": "accepts a Save As without a suggested path",
+    "channel": "documents:saveAs",
+    "payload": { "content": "# Hello" }
+  },
+  {
+    "name": "rejects a Save As with an empty suggested path",
+    "channel": "documents:saveAs",
+    "payload": { "content": "# Hello", "suggestedPath": "  " },
+    "error": "A non-empty file path is required."
+  },
+  {
+    "name": "accepts a modification check",
+    "channel": "documents:checkModification",
+    "payload": { "modifiedAt": 1717000000000.25, "path": "/tmp/notes.md" }
+  },
+  {
+    "name": "rejects a modification check with a boolean time",
+    "channel": "documents:checkModification",
+    "payload": { "modifiedAt": true, "path": "/tmp/notes.md" },
+    "error": "A document modification time is required."
+  },
+  {
+    "name": "accepts a Workspace Draft without a path",
+    "channel": "documents:saveWorkspaceDraft",
+    "payload": {
+      "activeDocument": { "content": "", "label": "", "path": null, "savedContent": "" }
+    }
+  },
+  {
+    "name": "rejects a Workspace Draft that leaves out the path",
+    "channel": "documents:saveWorkspaceDraft",
+    "payload": { "activeDocument": { "content": "", "label": "", "savedContent": "" } },
+    "error": "A non-empty file path is required."
+  },
+  {
+    "name": "rejects a Workspace Draft without a document",
+    "channel": "documents:saveWorkspaceDraft",
+    "payload": {},
+    "error": "Workspace draft document must be an object."
+  },
+  {
+    "name": "accepts a relative path in a Document Folder",
+    "channel": "folders:list",
+    "payload": { "folderId": "folder-1", "relativePath": "notes/daily" }
+  },
+  {
+    "name": "accepts a file name with two dots in a Document Folder",
+    "channel": "documents:openPath",
+    "payload": { "folderId": "folder-1", "relativePath": "notes..md" }
+  },
+  {
+    "name": "rejects an absolute path in a Document Folder",
+    "channel": "documents:openPath",
+    "payload": { "folderId": "folder-1", "relativePath": "/etc/hosts" },
+    "error": "A relative path is required."
+  },
+  {
+    "name": "rejects a Windows path in a Document Folder",
+    "channel": "folders:list",
+    "payload": { "folderId": "folder-1", "relativePath": "C:\\notes" },
+    "error": "A relative path is required."
+  },
+  {
+    "name": "rejects a parent segment in the middle of a path",
+    "channel": "folders:list",
+    "payload": { "folderId": "folder-1", "relativePath": "notes/../../outside" },
+    "error": "A relative path is required."
+  },
+  {
+    "name": "rejects an empty Document Folder id",
+    "channel": "folders:remove",
+    "payload": " ",
+    "error": "A non-empty file path is required."
+  },
+  {
+    "name": "rejects an asset grant request without a document path",
+    "channel": "html-preview:requestAssetGrant",
+    "payload": {},
+    "error": "A non-empty file path is required."
+  },
+  {
+    "name": "accepts a generated asset grant id",
+    "channel": "html-preview:releaseAssetGrant",
+    "payload": "0123456789abcdef0123456789abcdef"
+  },
+  {
+    "name": "rejects an asset grant id with a line break after it",
+    "channel": "html-preview:releaseAssetGrant",
+    "payload": "0123456789abcdef0123456789abcdef\n",
+    "error": "A valid HTML preview asset grant is required."
+  },
+  {
+    "name": "accepts an https link",
+    "channel": "shell:openExternal",
+    "payload": "https://example.com/a?b=c#d"
+  },
+  {
+    "name": "accepts a mail link",
+    "channel": "shell:openExternal",
+    "payload": "mailto:someone@example.com"
+  },
+  {
+    "name": "rejects a link to a local file",
+    "channel": "shell:openExternal",
+    "payload": "file:///etc/hosts",
+    "error": "Unsupported external URL protocol: file:"
+  },
+  {
+    "name": "rejects a script link",
+    "channel": "shell:openExternal",
+    "payload": "JavaScript:alert(1)",
+    "error": "Unsupported external URL protocol: javascript:"
+  },
+  {
+    "name": "accepts an image as Base64",
+    "channel": "images:save",
+    "payload": { "data": "AH+A/w==", "documentPath": "/tmp/notes.md", "filename": "a.JPEG" }
+  },
+  {
+    "name": "rejects an image that is not Base64",
+    "channel": "images:save",
+    "payload": { "data": "not Base64!", "documentPath": "/tmp/notes.md", "filename": "a.png" },
+    "error": "Image data must be binary."
+  },
+  {
+    "name": "rejects an image name that has only an extension",
+    "channel": "images:save",
+    "payload": { "data": "AH+A/w==", "documentPath": "/tmp/notes.md", "filename": ".png" },
+    "error": "Unsupported image format."
+  },
+  {
+    "name": "accepts an HTML Export without a title",
+    "channel": "exports:html",
+    "payload": { "documentHtml": "<p></p>", "documentTitle": null }
+  },
+  {
+    "name": "accepts a PDF Export with its page",
+    "channel": "exports:pdf",
+    "payload": {
+      "documentHtml": "<p></p>",
+      "page": {
+        "backgroundColor": "#18221c",
+        "hasPageNumbers": true,
+        "headerFooterColor": "#a0afa3",
+        "headerTitle": null,
+        "heightMm": 279.4,
+        "marginHorizontalMm": 0,
+        "marginVerticalMm": 14,
+        "widthMm": 215.9
+      }
+    }
+  },
+  {
+    "name": "rejects a PDF Export without its page",
+    "channel": "exports:pdf",
+    "payload": { "documentHtml": "<p></p>" },
+    "error": "PDF page must be an object."
+  },
+  {
+    "name": "rejects a PDF page with a color that is not a hex color",
+    "channel": "exports:pdf",
+    "payload": {
+      "documentHtml": "<p></p>",
+      "page": {
+        "backgroundColor": "red",
+        "hasPageNumbers": true,
+        "headerFooterColor": "#a0afa3",
+        "headerTitle": null,
+        "heightMm": 279.4,
+        "marginHorizontalMm": 12,
+        "marginVerticalMm": 14,
+        "widthMm": 215.9
+      }
+    },
+    "error": "A PDF page color must be a hex color."
+  },
+  {
+    "name": "rejects a PDF page without space between its margins",
+    "channel": "exports:pdf",
+    "payload": {
+      "documentHtml": "<p></p>",
+      "page": {
+        "backgroundColor": "#ffffff",
+        "hasPageNumbers": true,
+        "headerFooterColor": "#6b6560",
+        "headerTitle": "Notes",
+        "heightMm": 28,
+        "marginHorizontalMm": 12,
+        "marginVerticalMm": 14,
+        "widthMm": 215.9
+      }
+    },
+    "error": "A PDF page needs space between its margins."
+  }
+]

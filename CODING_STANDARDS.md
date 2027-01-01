@@ -38,14 +38,14 @@ A simple operation does not need this structure. Keep it inline when extraction 
 
 ## Validation and types
 
-- Validate unknown or untrusted values once at the boundary that owns them: Electron IPC payloads, `localStorage` entries, file contents, external URLs, and rendered Markdown HTML.
-- Add new payload validation to `packages/desktop-contract`, not to each caller.
+- Validate unknown or untrusted values once at the boundary that owns them: messages to the desktop app, `localStorage` entries, file contents, external URLs, and rendered Markdown HTML.
+- Add new message validation to `DesktopRequest.swift`, not to each caller.
 - Pass validated, typed values into internal code. Trust established contracts, constructors, and TypeScript types instead of repeating runtime checks.
 - Avoid `any`. Use `unknown` for values that have not been validated, then narrow them to a specific type.
 - Prefer type inference for local variables and return values.
 - Add explicit types when they define a public contract, prevent unwanted inference, or improve clarity.
 - Reuse the types and channel names in `packages/desktop-contract` instead of redeclaring message shapes.
-- Preserve the distinction between compile-time types and runtime validation. A TypeScript assertion does not validate an IPC payload.
+- Preserve the distinction between compile-time types and runtime validation. A TypeScript assertion does not validate a message.
 
 ### Example
 
@@ -137,7 +137,7 @@ The type predicate must correctly describe the runtime condition. Do not use a p
 - Let errors propagate to the boundary responsible for handling them.
 - Use `try`/`catch` only when the current layer can recover, add useful context, perform required cleanup, or translate an error into its public contract.
 - Prefer explicit result types for expected failures when they fit the existing API.
-- Surface a failed file operation or IPC call to the user. A rejected desktop API promise is a failure the user needs to see, not a log line.
+- Surface a failed file operation or desktop request to the user. A rejected desktop API promise is a failure the user needs to see, not a log line.
 - Avoid catch-and-rethrow blocks that add no information.
 - Never silently swallow unexpected failures.
 

@@ -6,30 +6,32 @@ Read [CODING_STANDARDS.md](./CODING_STANDARDS.md) before you write or change cod
 
 ## Project map
 
-Markdown Studio is a Vue 3 + Electron Markdown editor with Live Preview and Mermaid diagrams. It ships as a desktop app, a web app, and an npm launcher.
+Markdown Studio is a Vue 3 Markdown editor with Live Preview and Mermaid diagrams. It ships as a macOS desktop app, a web app, and an npm launcher.
 
 - `apps/web` (`@markdown-studio/web`) mounts the Editor Workspace in the browser.
-- `apps/desktop` (`@markdown-studio/desktop`) is the Electron shell: main process, preload, IPC handlers, menu, and packaging.
+- `apps/macos` (`@markdown-studio/desktop`) is the macOS desktop app in Swift and WebKit; see [ADR 0003](./docs/adr/0003-swift-and-webkit-macos-shell.md). `Sources/DesktopCore` owns files, validation, and access rules, `Sources/DesktopShell` owns the window, and `src/bridge.ts` connects the page to them.
 - `apps/landing-page` (`@markdown-studio/landing`) is the marketing site.
 - `packages/app` (`@markdown-studio/app`) holds shared Vue code: components, composables, features, layouts, router, services, stores, and views.
-- `packages/desktop-contract` (`@markdown-studio/desktop-contract`) holds the renderer and main process contract: channel names, types, and payload validation.
+- `packages/desktop-contract` (`@markdown-studio/desktop-contract`) holds the contract between the page and the desktop app: channel names, types, and the desktop API.
 - `packages/cli` (`markdown-studio`) is the published npm package and browser launcher.
 - `cypress/e2e` holds end-to-end tests.
 
 The boundary rules in `vite.config.ts` enforce the module structure. A feature does not import another feature, and a view orchestrates features instead of reaching into stores or services. Layouts, UI components, global stores, and the router each have their own allowed imports. When a rule rejects your import, move the code to the permitted layer instead of changing the rule.
 
-`packages/desktop-contract` is the wire contract. When a message changes, update its channel, types, validation, senders, receivers, and tests together.
+`packages/desktop-contract` is the wire contract. When a message changes, update its channel, types, senders, and tests together with its validation in `DesktopRequest.swift` and the cases in `apps/macos/Tests/DesktopCoreTests/message-cases.json`.
 
 ## Security boundaries
 
-These boundaries cover Electron main and preload code, IPC channels, external URLs, file access, rendered HTML, and the `markdown-studio-asset:` protocol.
+These boundaries cover the Swift code, messages from the page, external URLs, file access, rendered HTML, and the private `markdown-studio-` addresses.
 
-- Renderer windows keep `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`.
-- The renderer reaches the main process only through the preload API and the channels in `packages/desktop-contract`.
-- Main process IPC handlers validate every payload with the contract's `assert*` functions before use.
-- External links pass `assertExternalUrl`, which allows only http, https, and mailto, and open in the system browser, never in a window or the renderer.
+- The page reaches the desktop app only through `bridge.ts` and the channels in `packages/desktop-contract`.
+- `MessageHandler` answers only the main frame of the app's private address, never an HTML Preview.
+- `DesktopRequest` validates every message before `Desktop` uses it.
+- `Desktop` owns file system access. The page does not read or write files directly.
+- `decideNavigation` keeps the window on the app and an HTML Preview in its frame. Only http, https, and mailto links open, in the system browser.
 - Markdown HTML is sanitized in the Rendered Markdown Document builder at `packages/app/src/features/markdown/rendered-document` before it reaches Live Preview or Export.
-- The main process owns file system access. The renderer does not read or write files directly.
+- `PdfExport` runs no scripts from the document.
+- The app opens no port and runs no local server.
 
 A security requirement takes precedence over a style preference and over the rule against speculative complexity.
 
@@ -52,6 +54,7 @@ Skip TDD for discovery, documentation, compatibility audits, and repository main
 Choose the test level:
 
 - Vitest unit and component tests for isolated behavior, in `__tests__` folders beside the code.
+- Swift tests in `apps/macos/Tests` for the desktop app. Run `vpr test:desktop` on a Mac, which builds the web parts first.
 - Cypress tests in `cypress/e2e` for Editor Workspace workflows that a unit test cannot prove.
 - The `verify-markdown-studio` skill when the change needs proof in a browser.
 
@@ -63,7 +66,8 @@ A task is complete when `vpr check` and `vpr type-check` pass. `vpr check` runs 
 
 - When tests are relevant, run the smallest targeted `vpr test:*` suite first, then widen.
 - When a change alters rendered Live Preview markup, run the Cypress specs that select it (`rg -l '\.rendered-md' cypress/e2e`) against a dev server before you commit.
-- `vpr preview` and `vpr preview:desktop` show built output, so run `vpr build:web` or `vpr build:desktop` first when the preview script does not build for you.
+- `vpr preview` shows built output, so run `vpr build:web` first. `vpr preview:desktop` builds the desktop app and opens it.
+- When Swift code changes, run `vpr --filter @markdown-studio/desktop check:swift` and `vpr test:desktop`.
 - Update the documentation when public behavior, contracts, or architectural decisions change.
 
 ## Domain documentation
@@ -78,7 +82,7 @@ A release-affecting change needs a changeset. CI decides which paths are release
 
 Use one of two packages:
 
-- `@markdown-studio/desktop` for `apps/desktop`, and for `packages/app` or `packages/desktop-contract` changes that ship with the desktop app.
+- `@markdown-studio/desktop` for `apps/macos`, and for `packages/app` or `packages/desktop-contract` changes that ship with the desktop app.
 - `markdown-studio` for `packages/cli`, and for `packages/app` or `apps/web` changes that ship in the npm package.
 
 A change to `packages/app` or `apps/web` can ship in both, so add both entries when it does.
@@ -98,4 +102,4 @@ Run `vpr changeset:validate-scopes` before you open a pull request. It checks th
 
 Prefer reliability and predictable behavior over convenience. Keep the editor responsive during typing, Live Preview rendering, file open and save, and desktop integration.
 
-Keep one implementation of shared logic across components, composables, IPC handlers, and helpers. Keep framework-specific logic out of generic modules, and keep a single implementation of each behavior unless a platform boundary such as web versus desktop requires two.
+Keep one implementation of shared logic across components, composables, Swift code, and helpers. Keep framework-specific logic out of generic modules, and keep a single implementation of each behavior unless a platform boundary such as web versus desktop requires two.

@@ -16,6 +16,7 @@ import type {
 import {
   buildExportHtml,
   createPageRule,
+  createPdfPage,
   getDefaultTitle,
   getSuggestedFileName,
   renderExport,
@@ -324,6 +325,7 @@ export function useDocumentExport(options: UseDocumentExportOptions): UseDocumen
           ? resolveDesktopAssetUrls(documentHtml, source.currentPath)
           : documentHtml,
         documentTitle: title,
+        page: createPdfPage({ pageSetup, presentation, title }),
         suggestedPath: source.suggestedPath,
       })
       return result !== null
@@ -386,9 +388,7 @@ function downloadFile(content: string, fileName: string, mimeType: string): void
 }
 
 function getErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  // Electron adds its channel name to an error from the main process.
-  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+  return error instanceof Error ? error.message : String(error)
 }
 
 function getPrintJobStorageKey(jobId: string): string {

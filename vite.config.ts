@@ -1108,14 +1108,6 @@ export default defineConfig({
       {
         test: {
           environment: 'node',
-          include: ['electron/**/*.spec.ts'],
-          name: 'desktop',
-          root: packageRoot('./apps/desktop'),
-        },
-      },
-      {
-        test: {
-          environment: 'node',
           include: ['scripts/**/*.spec.mjs'],
           name: 'scripts',
           root: workspaceRoot,

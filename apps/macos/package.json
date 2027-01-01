@@ -1,0 +1,39 @@
+{
+  "name": "@markdown-studio/desktop",
+  "version": "0.17.0",
+  "private": true,
+  "description": "Markdown Studio for macOS in Swift and the system WebKit.",
+  "license": "MIT",
+  "author": {
+    "name": "Theoklitos Bampouris",
+    "email": "th.bampouris@gmail.com",
+    "url": "https://github.com/theoklitosBam7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theoklitosBam7/markdown-studio",
+    "directory": "apps/macos"
+  },
+  "type": "module",
+  "scripts": {
+    "build:app": "vp run build:web && sh scripts/build-app.sh",
+    "build:web": "vp build && vp build --mode bridge",
+    "check:swift": "swift format lint --strict --recursive Package.swift Sources Tests",
+    "dist:mac": "vp run build:app && sh scripts/package-app.sh",
+    "format:swift": "swift format --in-place --recursive Package.swift Sources Tests",
+    "preview": "vp run build:app && open 'dist/Markdown Studio.app'",
+    "test:swift": "vp run build:web && swift test"
+  },
+  "dependencies": {
+    "@markdown-studio/app": "workspace:*",
+    "@markdown-studio/desktop-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

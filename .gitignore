@@ -51,3 +51,6 @@ packages/cli/public
 *.temp
 .cache/
 .pi/cache/
+
+# Swift
+.build

@@ -5,7 +5,7 @@ description: Drive the real Markdown Studio web app (Editor Workspace) in a brow
 
 # Verify Markdown Studio
 
-Drive the running app the way a user does: launch it, interact through the browser, and capture evidence. Markdown Studio is a Vue 3 + Electron Markdown editor. This skill targets the web app in `apps/web` (the Editor Workspace). The desktop app wraps the same renderer, so web proof covers most editor behavior; Electron shell behavior itself is out of scope here. The landing page (`apps/landing-page`) and the npm launcher (`packages/cli`) are separate surfaces.
+Drive the running app the way a user does: launch it, interact through the browser, and capture evidence. Markdown Studio is a Vue 3 Markdown editor. This skill targets the web app in `apps/web` (the Editor Workspace). The desktop app shows the same page in WebKit, so web proof covers most editor behavior; the behavior of the Swift app itself is out of scope here. The landing page (`apps/landing-page`) and the npm launcher (`packages/cli`) are separate surfaces.
 
 Read `features/README.md` before driving, then use the matching feature file as the recipe. The map is the maintained list of what to verify; a proof that hits one easy entry point is not complete when the map lists others. Use `agent-browser` for interactive browser drives. Keep desktop shell checks separate from web proof.
 

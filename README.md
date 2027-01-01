@@ -74,7 +74,7 @@ npx markdown-studio@latest --version
 
 ### Download Desktop App
 
-Markdown Studio is available as a native macOS application.
+Markdown Studio is available as a native macOS application. It needs macOS 15 or later on Apple Silicon. On macOS 13 or 14, use [version 0.17.0](https://github.com/theoklitosBam7/markdown-studio/releases/tag/desktop-v0.17.0).
 
 **Install via Homebrew (Recommended)**
 
@@ -125,13 +125,12 @@ vp install
 vpr dev
 ```
 
-**Desktop app:**
+**Desktop app** (macOS 15 and Swift 6.2 or later)**:**
 
 ```sh
 vp install
-vpr dev:desktop    # Development mode
-vpr build:desktop # Production build
-vpr dist:mac      # Create macOS distribution package (unsigned)
+vpr preview:desktop # Build the app and open it
+vpr dist:mac        # Create the DMG and ZIP (unsigned)
 ```
 
 ## Repository Maintenance
@@ -191,7 +190,7 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 - **Safe HTML rendering.** Content is sanitized with DOMPurify
 - **File System Access API.** Open and save files directly in supported browsers
 - **Line endings.** Saving keeps the line endings of a file. If you edit a file with mixed line endings, every line gets the most frequent one
-- **Desktop file operations.** Native open, save, and save as in the Electron app
+- **Desktop file operations.** Native open, save, and save as in the desktop app
 - **Constrained folder reads.** Every folder listing is resolved with `realpath` and confined to the folder the user opened
 - **Scoped HTML preview assets.** Relative assets in desktop HTML previews use a per-preview grant confined to the HTML Document's folder
 - **Responsive design.** Works on desktop and mobile devices
@@ -349,7 +348,7 @@ The kitchen-sink example loads by default on first visit.
 - **Save As.** Save with a new name or location
 - **Clear.** Start fresh with an empty editor
 
-The desktop asset grant ends when the HTML Preview closes or another document becomes active. The script control is available only in the desktop app. The choice is not saved. It ends when you disable it or when another HTML Document opens. Enabled scripts run in an opaque-origin frame with only `allow-scripts`. The main process blocks subframe navigation, and scripts cannot reach the parent DOM, the desktop bridge, or network APIs. The per-preview asset grant still confines file reads. Mermaid loaded from a CDN, like other libraries loaded from a CDN, needs network access and does not run in this preview. Use a bundled local Mermaid script through a relative `<script src>` instead. Remove CDN module imports because the preview does not rewrite them to the asset grant.
+The desktop asset grant ends when the HTML Preview closes or another document becomes active. The script control is available only in the desktop app. The choice is not saved. It ends when you disable it or when another HTML Document opens. Enabled scripts run in an opaque-origin frame with only `allow-scripts`. The desktop app blocks subframe navigation, and scripts cannot reach the parent DOM, the desktop bridge, or network APIs. The per-preview asset grant still confines file reads. Mermaid loaded from a CDN, like other libraries loaded from a CDN, needs network access and does not run in this preview. Use a bundled local Mermaid script through a relative `<script src>` instead. Remove CDN module imports because the preview does not rewrite them to the asset grant.
 
 **Web App:**
 
@@ -381,14 +380,11 @@ apps/
 ├── web/                   # Browser app workspace
 │   ├── src/main.ts        # Web entry point
 │   └── vite.config.ts     # Web Vite configuration
-├── desktop/               # Electron desktop workspace
-│   ├── src/main.ts        # Desktop renderer entry point
-│   ├── electron/          # Electron main process code
-│   │   ├── ipc/           # IPC handlers for documents and shell
-│   │   ├── menu/          # Application menu configuration
-│   │   ├── main.ts        # Electron entry point
-│   │   └── preload.ts     # Preload script for secure IPC
-│   └── electron.vite.config.ts
+├── macos/                 # macOS desktop app in Swift and WebKit
+│   ├── src/bridge.ts      # Connects the page to the Swift code
+│   ├── Sources/           # Swift code: DesktopCore (files) and DesktopShell (window)
+│   ├── Tests/             # Swift tests
+│   └── scripts/           # Builds the app, the DMG, and the ZIP
 └── landing-page/          # Marketing site workspace
 
 docs/adr/                  # Architecture decision records
@@ -409,7 +405,7 @@ packages/app/              # Shared Vue application package
 │   ├── App.vue            # Root component
 │   └── createMarkdownStudioApp.ts
 
-packages/desktop-contract/ # Shared desktop channel/types/validation contract
+packages/desktop-contract/ # Shared desktop channels, types, and API
 packages/cli/              # NPX launcher package
 ├── src/                   # CLI source code
 ├── public/                # Packaged web assets
@@ -426,9 +422,8 @@ packages/cli/              # NPX launcher package
 - **DOMPurify.** HTML sanitization
 - **Mermaid.** Diagram generation from text
 - **KaTeX.** Math rendering
-- **Electron.** Cross-platform desktop app framework
+- **Swift and WebKit.** macOS desktop app
 - **Vite+.** Unified toolchain for dev, build, test, lint, and format
-- **electron-builder.** Packaging and distribution
 - **Vitest.** Unit testing framework through Vite+
 - **Cypress.** End-to-end testing
 
@@ -437,21 +432,21 @@ packages/cli/              # NPX launcher package
 ```sh
 # Development
 vpr dev            # Start Vite dev server
-vpr dev:desktop    # Start Electron in dev mode
 
 # Building
 vpr build          # Type-check and build all buildable workspace apps/packages
 vpr build:npm      # Build and stage the npm launcher package
-vpr build:desktop  # Build Electron bundles
-vpr dist:mac       # Create unsigned macOS package
+vpr build:desktop  # Build the macOS app
+vpr dist:mac       # Create the unsigned DMG and ZIP
 
 # Preview
 vpr preview          # Preview production build
-vpr preview:desktop  # Preview Electron build
+vpr preview:desktop  # Build the macOS app and open it
 
 # Testing
 vpr test:unit     # Run unit tests across the workspace
 vpr test:scripts  # Run the repository script tests
+vpr test:desktop  # Run the Swift tests on a Mac
 vpr test:e2e:dev  # Run Cypress in dev mode
 vpr test:e2e      # Run Cypress against production build
 
@@ -476,7 +471,7 @@ vp remove <pkg>       # Remove a dependency
 
 ### Releases
 
-The `Build macOS desktop release` pull request check runs for desktop code, shared app and IPC code, and build inputs such as the lockfile. The standalone `update-homebrew-tap.yml` workflow runs on Ubuntu and uses the DMG from an existing desktop release.
+The `Build macOS desktop release` pull request check runs for desktop code, shared app and desktop contract code, and build inputs such as the lockfile. The standalone `update-homebrew-tap.yml` workflow runs on Ubuntu and uses the DMG from an existing desktop release.
 
 Release intent is tracked with Changesets, and only the shipped artifacts carry release versions:
 
@@ -533,7 +528,7 @@ Run `update-homebrew-tap.yml` from `main` with `version` set to the published de
 
 Scope changesets by user-visible impact:
 
-- Use `@markdown-studio/desktop` for native desktop behavior, packaging, and Electron-only changes.
+- Use `@markdown-studio/desktop` for native desktop behavior and packaging.
 - Use `markdown-studio` for the browser launcher package and web experience published to npm.
 - Use both package names when shared changes affect both shipped artifacts.
 
@@ -544,7 +539,7 @@ Artifact tags are created by the publish workflows:
 
 GitHub Release notes are generated from the artifact changelogs, not from GitHub's default autogenerated notes:
 
-- `desktop-v*` releases use the matching version section from `apps/desktop/CHANGELOG.md`
+- `desktop-v*` releases use the matching version section from `apps/macos/CHANGELOG.md`
 - `npm-v*` releases contain only the matching version section from `packages/cli/CHANGELOG.md`
 - desktop release notes also list contributors and group commit subjects by scope
 - alias scopes such as `app`, `markdown`, `electron`, `workflows`, `markdown-editor`, and `useDocumentActions` are normalized into the stable buckets above
@@ -567,7 +562,7 @@ Dry-run behavior:
 
 - **Composables-based architecture.** Logic is organized into reusable Vue composables such as useTheme, useMarkdownEditor, useDocumentSession, and useDocumentFolders
 - **Feature-based folder structure.** Related components and logic live together in `packages/app/src/features/`
-- **Desktop/web abstraction.** Clean separation between web and Electron APIs via useDesktop composable
+- **Desktop/web abstraction.** Clean separation between web and desktop APIs via useDesktop composable
 - **Source map tracking.** Line-level mapping enables scroll synchronization between editor and preview
 - **Theme transition system.** Smooth animated theme switches with useThemeTransition
 

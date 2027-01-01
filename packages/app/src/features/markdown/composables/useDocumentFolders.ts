@@ -280,7 +280,7 @@ function toKey(folderId: string, relativePath: string): string {
   return `${folderId}:${relativePath}`
 }
 
-// The renderer has no platform path helper, so reuse the separator the main process
+// The renderer has no platform path helper, so reuse the separator the desktop app
 // already put in the Document Folder path.
 function toNodePath(folderPath: string, relativePath: string): string {
   if (relativePath === '.') return folderPath
