@@ -81,7 +81,7 @@ describe('nano-staged pre-commit config', () => {
       '.agents/skills/example.md',
       '.agentsx/notes.md',
       'foo/.agentsx/notes.md',
-      'apps/desktop/electron/asset-protocol.ts',
+      'apps/macos/src/bridge.ts',
       'docs/example.md',
       'src.ts',
     ]
@@ -98,7 +98,7 @@ describe('nano-staged pre-commit config', () => {
     expect(log).not.toContain('/.agents/skills/example.md')
     expect(log).toContain('/.agentsx/notes.md')
     expect(log).toContain('/foo/.agentsx/notes.md')
-    expect(log).toContain('/apps/desktop/electron/asset-protocol.ts')
+    expect(log).toContain('/apps/macos/src/bridge.ts')
     expect(log).toContain('/docs/example.md')
     expect(log).toContain('/src.ts')
     expect(log).toMatch(/^fmt$/m)

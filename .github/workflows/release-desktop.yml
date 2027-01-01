@@ -82,7 +82,7 @@ jobs:
         id: release_meta
         shell: bash
         run: |
-          version="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const pkg = JSON.parse(readFileSync('apps/desktop/package.json', 'utf8')); process.stdout.write(pkg.version)")"
+          version="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const pkg = JSON.parse(readFileSync('apps/macos/package.json', 'utf8')); process.stdout.write(pkg.version)")"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid desktop version: $version" >&2
             exit 1
@@ -108,15 +108,15 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          dmg_files=(apps/desktop/release/*.dmg)
-          zip_files=(apps/desktop/release/*.zip)
+          dmg_files=(apps/macos/release/*.dmg)
+          zip_files=(apps/macos/release/*.zip)
 
           if (( ${#dmg_files[@]} == 0 )); then
-            echo "No DMG installer found in apps/desktop/release/." >&2
+            echo "No DMG installer found in apps/macos/release/." >&2
             exit 1
           fi
           if (( ${#zip_files[@]} == 0 )); then
-            echo "No ZIP installer found in apps/desktop/release/." >&2
+            echo "No ZIP installer found in apps/macos/release/." >&2
             exit 1
           fi
 
@@ -130,22 +130,22 @@ jobs:
       - name: Generate release notes
         run: >
           node ./scripts/generate-release-notes.mjs
-          --changelog apps/desktop/CHANGELOG.md
+          --changelog apps/macos/CHANGELOG.md
           --current-tag "${{ steps.release_meta.outputs.tag }}"
           --ref "${{ steps.release_meta.outputs.sha }}"
           --tag-pattern "desktop-v*"
           --artifact-type desktop
           --version "${{ steps.release_meta.outputs.version }}"
-          --output "apps/desktop/release/desktop-release-notes.md"
+          --output "apps/macos/release/desktop-release-notes.md"
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-release
           path: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.zip
-            apps/desktop/release/desktop-release-notes.md
+            apps/macos/release/*.dmg
+            apps/macos/release/*.zip
+            apps/macos/release/desktop-release-notes.md
           if-no-files-found: error
           overwrite: true
 

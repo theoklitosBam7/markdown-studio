@@ -70,7 +70,6 @@ body:
         - Browser: Chrome 123
         - OS: macOS 14
         - App version: 1.2.3
-        - Electron (if desktop): 28.x
 
   - type: textarea
     id: screenshots

@@ -44,8 +44,15 @@ fi
 
 sed -e "s/^  version \".*\"/  version \"${version}\"/" \
   -e "s/^  sha256 \".*\"/  sha256 \"${sha256}\"/" \
+  -e "s/^  depends_on macos: .*/  depends_on macos: :sequoia/" \
   "$cask_file" > "$cask_file.tmp"
 mv "$cask_file.tmp" "$cask_file"
+
+# Without this line, Homebrew installs the app on a macOS version that cannot open it.
+if ! grep -q '^  depends_on macos: :sequoia$' "$cask_file"; then
+  echo "The cask has no minimum macOS version to update." >&2
+  exit 1
+fi
 
 cd "$tap_dir"
 git config user.name "github-actions[bot]"

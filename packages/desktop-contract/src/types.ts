@@ -83,7 +83,7 @@ export interface DesktopExportInput {
 
 export interface DesktopExportsApi {
   exportHtml: (input: DesktopExportInput) => Promise<{ path: string } | null>
-  exportPdf: (input: DesktopExportInput) => Promise<{ path: string } | null>
+  exportPdf: (input: DesktopPdfExportInput) => Promise<{ path: string } | null>
 }
 
 export interface DesktopFolderEntry {
@@ -128,6 +128,25 @@ export interface DesktopImagesApi {
 
 export interface DesktopInstallApi {
   isHomebrew: () => Promise<boolean>
+}
+
+export interface DesktopPdfExportInput extends DesktopExportInput {
+  page: DesktopPdfPage
+}
+
+/**
+ * The PDF page as data. Chromium reads the same values from the page rule in the document, but
+ * WebKit ignores page backgrounds, headers, and footers, so the Swift shell draws them.
+ */
+export interface DesktopPdfPage {
+  backgroundColor: string
+  hasPageNumbers: boolean
+  headerFooterColor: string
+  headerTitle: null | string
+  heightMm: number
+  marginHorizontalMm: number
+  marginVerticalMm: number
+  widthMm: number
 }
 
 export interface DesktopSaveAsInput {

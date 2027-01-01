@@ -1,4 +1,7 @@
-import type { DesktopExportInput } from '@markdown-studio/desktop-contract/types'
+import type {
+  DesktopExportInput,
+  DesktopPdfExportInput,
+} from '@markdown-studio/desktop-contract/types'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import mermaid from 'mermaid'
@@ -47,9 +50,11 @@ async function mountExport() {
 
 function stubDesktop() {
   const exportHtml = vi.fn(async (_input: DesktopExportInput) => ({ path: '/tmp/export.html' }))
-  const exportPdf = vi.fn(async (_input: DesktopExportInput): Promise<{ path: string } | null> => ({
-    path: '/tmp/export.pdf',
-  }))
+  const exportPdf = vi.fn(
+    async (_input: DesktopPdfExportInput): Promise<{ path: string } | null> => ({
+      path: '/tmp/export.pdf',
+    }),
+  )
   ;(window as AppWindow).desktop = {
     commands: { onAppCommand: () => () => undefined },
     documents: {
@@ -198,6 +203,54 @@ describe('useDocumentExport', () => {
     expect(exportHtml.mock.calls[0]?.[0].documentHtml).toContain('@page { margin: 14mm 12mm; }')
   })
 
+  it('sends the page of a desktop PDF Export as data', async () => {
+    const { exportPdf } = stubDesktop()
+    const documentExport = await mountExport()
+    documentExport.preferences.updatePageSetup({
+      marginHorizontalMm: 25,
+      marginVerticalMm: 20,
+      orientation: 'landscape',
+      paperSize: 'a4',
+    })
+    documentExport.preferences.updatePresentation({
+      hasPageNumbers: true,
+      hasTitleHeader: true,
+      theme: 'dark',
+    })
+
+    await documentExport.open('pdf')
+    documentExport.setTitle('x'.repeat(101))
+    await documentExport.confirm()
+
+    expect(exportPdf.mock.calls[0]?.[0].page).toEqual({
+      backgroundColor: '#18221c',
+      hasPageNumbers: true,
+      headerFooterColor: '#a0afa3',
+      headerTitle: `${'x'.repeat(99)}…`,
+      heightMm: 210,
+      marginHorizontalMm: 25,
+      marginVerticalMm: 20,
+      widthMm: 297,
+    })
+  })
+
+  it('leaves out the PDF header and footer when the margin has no space for them', async () => {
+    const { exportPdf } = stubDesktop()
+    const documentExport = await mountExport()
+    documentExport.preferences.updatePageSetup({ marginVerticalMm: 7 })
+    documentExport.preferences.updatePresentation({ hasPageNumbers: true, hasTitleHeader: true })
+
+    await documentExport.open('pdf')
+    await documentExport.confirm()
+
+    expect(exportPdf.mock.calls[0]?.[0].page).toMatchObject({
+      hasPageNumbers: false,
+      headerTitle: null,
+      heightMm: 279.4,
+      widthMm: 215.9,
+    })
+  })
+
   it('resolves local images for desktop PDF Export only', async () => {
     content.value = '![diagram](./.markdown-studio/assets/diagram.png)'
     const { exportHtml, exportPdf } = stubDesktop()
@@ -257,13 +310,9 @@ describe('useDocumentExport', () => {
     expect(documentExport.session.value).toBeNull()
   })
 
-  it('shows a desktop failure without the Electron channel prefix', async () => {
+  it('shows a desktop failure', async () => {
     const { exportPdf } = stubDesktop()
-    exportPdf.mockRejectedValueOnce(
-      new Error(
-        "Error invoking remote method 'exports:pdf': Error: Failed to export PDF: /tmp/export.pdf",
-      ),
-    )
+    exportPdf.mockRejectedValueOnce(new Error('Failed to export PDF: /tmp/export.pdf'))
     const documentExport = await mountExport()
 
     await documentExport.open('pdf')

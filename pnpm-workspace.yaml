@@ -7,8 +7,6 @@ nodeVersion: 24.21.0
 
 allowBuilds:
   cypress: true
-  electron: true
-  electron-winstaller: false
   esbuild: true
   sharp: true
   simple-git-hooks: false

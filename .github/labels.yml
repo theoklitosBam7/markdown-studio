@@ -117,7 +117,7 @@ labels:
 
   - name: runtime:desktop
     color: 'B56B00'
-    description: Electron desktop runtime behavior
+    description: macOS desktop runtime behavior
 
   - name: runtime:cli
     color: 'B56B00'

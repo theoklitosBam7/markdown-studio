@@ -29,7 +29,7 @@ Preconditions: baseline server, desktop viewport. This flow needs a stubbed file
 
 ## Separate desktop smoke check
 
-Build with `vpr build:desktop`, use a verification profile, and open an HTML file that references a local asset. Confirm the asset loads, then use `.html-preview__scripts-toggle` to enable and disable inline scripts and read the notice change. Record the profile and asset path.
+Build with `vpr build:desktop`. Start it with `CFFIXED_USER_HOME=<folder> "apps/macos/dist/Markdown Studio.app/Contents/MacOS/MarkdownStudio"`, where the folder is a verification profile. Open an HTML file that references a local asset. Confirm the asset loads, then use `.html-preview__scripts-toggle` to enable and disable inline scripts and read the notice change. Record the profile and asset path.
 
 ## Gotchas
 

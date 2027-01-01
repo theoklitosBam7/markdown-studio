@@ -938,7 +938,7 @@ describe('EditorPane', () => {
     expect(saveImage).not.toHaveBeenCalled()
   })
 
-  it('prefers the Electron native edit path on desktop', async () => {
+  it('prefers the native edit path on desktop', async () => {
     const insertText = vi.fn(async (value: string) => {
       const textarea = document.activeElement as HTMLTextAreaElement
       textarea.setRangeText(value, textarea.selectionStart, textarea.selectionEnd, 'end')

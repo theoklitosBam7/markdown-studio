@@ -67,7 +67,7 @@ npx markdown-studio@latest --version
 
 ## How It Works
 
-This package serves the production Markdown Studio web app over localhost and opens your default browser. It delivers the browser experience, not the Electron desktop shell, so native desktop-only file integration is not included.
+This package serves the production Markdown Studio web app over localhost and opens your default browser. It delivers the browser experience, not the macOS desktop app, so native desktop-only file integration is not included.
 
 ### Browser Behavior
 

@@ -1,3 +1,5 @@
+import type { DesktopPdfPage } from '@markdown-studio/desktop-contract/types'
+
 import { math } from '@mermaid-js/plugin-math'
 import DOMPurify from 'dompurify'
 import mermaid, { type InitializeConfig } from 'mermaid'
@@ -152,6 +154,25 @@ export function createPageRule({ pageSetup, presentation, title }: PageRuleOptio
   ]
 
   return declarations.length > 0 ? formatPageRule(declarations) : ''
+}
+
+/** The same page as `createPageRule`, for a desktop shell that draws it without the CSS rule. */
+export function createPdfPage({ pageSetup, presentation, title }: PageRuleOptions): DesktopPdfPage {
+  const { headerFooter, page } = EXPORT_THEME_COLORS[presentation.theme]
+  const hasSpace = hasHeaderFooterSpace(pageSetup)
+  const [shortSide, longSide] = pageSetup.paperSize === 'a4' ? [210, 297] : [215.9, 279.4]
+  const isLandscape = pageSetup.orientation === 'landscape'
+
+  return {
+    backgroundColor: page,
+    hasPageNumbers: hasSpace && presentation.hasPageNumbers,
+    headerFooterColor: headerFooter,
+    headerTitle: hasSpace && presentation.hasTitleHeader ? shortenHeaderTitle(title) : null,
+    heightMm: isLandscape ? shortSide : longSide,
+    marginHorizontalMm: pageSetup.marginHorizontalMm,
+    marginVerticalMm: pageSetup.marginVerticalMm,
+    widthMm: isLandscape ? longSide : shortSide,
+  }
 }
 
 export function getDefaultTitle(input: null | string | undefined): string {
@@ -311,12 +332,7 @@ export function sanitizeRenderedMarkdownPreviewHtml(
 
 /** Escapes the title for a CSS string. It must not end the string or the style element. */
 function createHeaderContent(title: string): string {
-  const characters = Array.from(title)
-  const shortened =
-    characters.length > MAX_HEADER_TITLE_LENGTH
-      ? [...characters.slice(0, MAX_HEADER_TITLE_LENGTH - 1), '…']
-      : characters
-  const escaped = shortened.map((character) =>
+  const escaped = Array.from(shortenHeaderTitle(title), (character) =>
     /[a-z\d ]/i.test(character) ? character : `\\${character.codePointAt(0)?.toString(16)} `,
   )
   return `"${escaped.join('')}"`
@@ -451,6 +467,13 @@ function sanitizeRenderedMarkdownExportHtml(html: string): string {
     FORBID_ATTR: ['allow', 'allowfullscreen', 'frameborder', 'scrolling'],
     FORBID_TAGS: ['iframe'],
   })
+}
+
+function shortenHeaderTitle(title: string): string {
+  const characters = Array.from(title)
+  return characters.length > MAX_HEADER_TITLE_LENGTH
+    ? `${characters.slice(0, MAX_HEADER_TITLE_LENGTH - 1).join('')}…`
+    : title
 }
 
 function stripRenderedMarkdownSourceAttributes(container: HTMLElement): void {

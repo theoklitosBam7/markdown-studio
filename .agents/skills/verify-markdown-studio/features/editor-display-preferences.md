@@ -62,7 +62,7 @@ Record `markdown-studio:editor-display-preferences` before and after each action
 
 ### Desktop profile restart
 
-Web reload does not prove desktop persistence. Build with `vpr build:desktop`, then use a separate verification profile in the packaged app. Change all five values, fully quit the app, reopen it with the same profile, and confirm the values restore. Repeat Reset and confirm unrelated settings remain intact. Record the profile used and stored values. Do not claim restart persistence unless this exact quit/reopen check passes.
+Web reload does not prove desktop persistence. Build with `vpr build:desktop`. Start it with `CFFIXED_USER_HOME=<folder> "apps/macos/dist/Markdown Studio.app/Contents/MacOS/MarkdownStudio"`, where the folder is a verification profile. Change all five values, fully quit the app, reopen it with the same profile, and confirm the values restore. Repeat Reset and confirm unrelated settings remain intact. Record the profile used and stored values. Do not claim restart persistence unless this exact quit/reopen check passes.
 
 ### npm launcher origin
 

@@ -61,15 +61,15 @@ jobs:
           filters: |
             # Packaging also depends on manifests, the lockfile, and build configuration.
             desktop_build_changes:
-              - '{apps/desktop/**,packages/app/**,packages/desktop-contract/**,.node-version,.npmrc,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,tsconfig*.json,vite.config.ts}'
+              - '{apps/macos/**,packages/app/**,packages/desktop-contract/**,.node-version,.npmrc,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,tsconfig*.json,vite.config.ts}'
               - '!**/__tests__/**'
               - '!**/*.spec.ts'
               - '!**/{CHANGELOG,README}.md'
             # These source workspaces feed the shipped desktop app or npm package,
             # even when their own package names are ignored by Changesets.
             desktop_release_changes:
-              - 'apps/desktop/**/*'
-              - '!**/__tests__/**'
+              - 'apps/macos/**/*'
+              - '!**/{__tests__,Tests}/**'
               - '!**/*.spec.ts'
               - '!**/*.md'
               - '!**/tsconfig*.json'
@@ -337,6 +337,12 @@ jobs:
           run-install: |
             args:
               - --frozen-lockfile
+
+      - name: Check Swift format
+        run: vpr --filter @markdown-studio/desktop check:swift
+
+      - name: Run Swift tests
+        run: vpr test:desktop
 
       - name: Build desktop artifacts
         run: vpr dist:mac
