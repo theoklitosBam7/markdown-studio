@@ -91,7 +91,7 @@ export const usageModes: UsageMode[] = [
   },
   {
     description:
-      'Install the desktop app on macOS for a dedicated editing environment with full file system integration.',
+      'An 8 MB app with full file system integration. Needs macOS 15 or later on Apple Silicon.',
     fallbackHref: urls.releases,
     fallbackLabel: 'or download the DMG directly',
     id: 'desktop',
