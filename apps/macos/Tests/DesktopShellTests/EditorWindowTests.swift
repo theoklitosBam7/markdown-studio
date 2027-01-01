@@ -84,6 +84,40 @@ import WebKit
     try await waitFor("document.querySelector('textarea').value.startsWith('# Notes')")
   }
 
+  @Test func showsTheSelectedText() async throws {
+    try await open("notes.md", "MMMMMMMM")
+    try await waitFor("document.querySelector('textarea').value === 'MMMMMMMM'")
+    let corner = try #require(
+      try await run(
+        """
+        // A test window is not on the screen, so its transitions stop and closed dialogs stay visible.
+        const style = document.createElement('style')
+        style.textContent = '* { transition: none !important }'
+        document.head.append(style)
+        await document.fonts.ready
+        const editor = document.querySelector('textarea')
+        editor.focus()
+        editor.select()
+        const { left, top } = editor.getBoundingClientRect()
+        const { paddingLeft, paddingTop } = getComputedStyle(editor)
+        return [left + parseFloat(paddingLeft), top + parseFloat(paddingTop)]
+        """) as? [Double])
+
+    let configuration = WKSnapshotConfiguration()
+    configuration.rect = NSRect(x: corner[0], y: corner[1], width: 40, height: 20)
+    let image = try await editor.web.takeSnapshot(configuration: configuration)
+    let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+    var brightness: [CGFloat] = []
+    for x in 0..<bitmap.pixelsWide {
+      for y in 0..<bitmap.pixelsHigh {
+        let color = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+        brightness.append(color.brightnessComponent)
+      }
+    }
+    // The theme can be light or dark, so this compares the letters with what is behind them.
+    #expect(brightness.max()! - brightness.min()! > 0.4)
+  }
+
   @Test func savesTheBytesOfAnImage() async throws {
     try await open("notes.md", "")
     let path = folder.appending(path: "notes.md").path(percentEncoded: false)

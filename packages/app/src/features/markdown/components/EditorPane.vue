@@ -1026,17 +1026,14 @@ watch(
   position: relative;
   z-index: 1;
   background: transparent;
-  color: transparent;
+  color: var(--text);
   border: none;
   outline: none;
   resize: none;
-  caret-color: var(--text);
-  text-shadow: 0 0 0 var(--text);
 }
 
 .editor::placeholder {
   color: var(--text-faint);
-  text-shadow: none;
 }
 
 .editor::selection {
