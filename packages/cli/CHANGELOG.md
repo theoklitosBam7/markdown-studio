@@ -1,5 +1,13 @@
 # markdown-studio
 
+## 0.14.1
+
+### Patch Changes
+
+- 717cef4: Selected text in the editor stays visible in Safari.
+  
+  - Show the letters of a selection, also after a Command-click in Live Preview.
+
 ## 0.14.0
 
 ### Minor Changes
