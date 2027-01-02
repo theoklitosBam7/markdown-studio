@@ -1,8 +1,7 @@
 import type { DesktopPdfPage } from '@markdown-studio/desktop-contract/types'
 
-import { math } from '@mermaid-js/plugin-math'
+import type { InitializeConfig } from 'mermaid'
 import DOMPurify from 'dompurify'
-import mermaid, { type InitializeConfig } from 'mermaid'
 
 import type { Theme } from '@/types/editor'
 
@@ -13,11 +12,17 @@ import type { ExportPageSetup, ExportPresentation } from '../types/exportSetting
 
 import markdownDocumentCss from '../styles/markdown-document.css?raw'
 import { hasHeaderFooterSpace } from '../types/exportSettings'
+import { loadRequestedRenderers, type RequestedRendererNeeds } from './renderers'
 import { renderMarkdownWithSourceMap } from './renderMarkdownWithSourceMap'
 import { findContentsHeadings, prependTableOfContents } from './tableOfContents'
 
 export { extractHeadings } from './extractHeadings'
 export { renderMarkdownWithSourceMap }
+
+export interface MarkdownRendererFailure {
+  kind: 'highlight' | 'math'
+  reason: unknown
+}
 
 export interface RenderedDiagram {
   source: string
@@ -45,7 +50,7 @@ export interface RenderedMarkdownExportInput {
   title: string
 }
 
-export interface RenderedMarkdownPreview {
+export interface RenderedMarkdownPreview extends RequestedRendererNeeds {
   bodyHtml: string
   sourceMap: MarkdownSourceMapEntry[]
 }
@@ -65,6 +70,11 @@ interface PageRuleOptions {
   pageSetup: ExportPageSetup
   presentation: ExportPresentation
   title: string
+}
+
+interface RendererLoadResult {
+  failures: MarkdownRendererFailure[]
+  loadedAny: boolean
 }
 
 // The page rule and the canvas are outside the document element, so they cannot use its variables.
@@ -192,10 +202,33 @@ export function getSuggestedFileName(
   return `${title}.${extension}`
 }
 
+export async function prepareMarkdownRenderers(
+  needs: RequestedRendererNeeds,
+): Promise<RendererLoadResult> {
+  if (!needs.needsHighlight && !needs.needsMath) {
+    return { failures: [], loadedAny: false }
+  }
+
+  const loads = await loadRequestedRenderers(needs)
+  const failures: MarkdownRendererFailure[] = []
+  if (loads.highlight?.status === 'rejected') {
+    failures.push({ kind: 'highlight', reason: loads.highlight.reason })
+  }
+  if (loads.math?.status === 'rejected') {
+    failures.push({ kind: 'math', reason: loads.math.reason })
+  }
+  const loadedAny = loads.highlight?.status === 'fulfilled' || loads.math?.status === 'fulfilled'
+  return { failures, loadedAny }
+}
+
 export async function renderExport(
   input: RenderedMarkdownExportInput,
 ): Promise<RenderedMarkdownExport> {
-  const rendered = renderMarkdownWithSourceMap(input.content)
+  let rendered = renderMarkdownWithSourceMap(input.content)
+  const { failures, loadedAny } = await prepareMarkdownRenderers(rendered)
+  const failure = failures[0]
+  if (failure) throw failure.reason
+  if (loadedAny) rendered = renderMarkdownWithSourceMap(input.content)
   const sanitizedHtml = sanitizeRenderedMarkdownExportHtml(rendered.html)
   const parser = new DOMParser()
   const documentNode = parser.parseFromString(`<div>${sanitizedHtml}</div>`, 'text/html')
@@ -234,8 +267,11 @@ const diagramCache = new Map<string, Promise<SVGSVGElement>>()
 const maxCachedDiagrams = 32
 const latestRequest = new WeakMap<HTMLElement, symbol>()
 let renderQueue = Promise.resolve()
-// Mermaid loads the math renderer only for a diagram that contains math.
-const mathPluginReady = mermaid.registerPlugins([math])
+type MermaidRuntime = {
+  mermaid: (typeof import('mermaid'))['default']
+  ready: Promise<void>
+}
+let mermaidRuntime: Promise<MermaidRuntime> | undefined
 
 export async function renderMermaidBlocks(
   container: HTMLElement,
@@ -285,6 +321,8 @@ export function renderPreview(input: RenderedMarkdownPreviewInput): RenderedMark
 
   return {
     bodyHtml: rendered.html,
+    needsHighlight: rendered.needsHighlight,
+    needsMath: rendered.needsMath,
     sourceMap: rendered.sourceMap,
   }
 }
@@ -407,6 +445,24 @@ function formatPageRule(declarations: string[]): string {
   return `@page { ${declarations.join(' ')} }`
 }
 
+// Mermaid is large and most documents have no diagram. Load it only for a document that does.
+function loadMermaid(): Promise<MermaidRuntime> {
+  mermaidRuntime ??= Promise.all([import('mermaid'), import('@mermaid-js/plugin-math')])
+    .then(([mermaidModule, mathModule]) => {
+      const mermaid = mermaidModule.default
+      return {
+        mermaid,
+        // The math plugin loads its math renderer only for a diagram that contains math.
+        ready: mermaid.registerPlugins([mathModule.math]),
+      }
+    })
+    .catch((error: unknown) => {
+      mermaidRuntime = undefined
+      throw error
+    })
+  return mermaidRuntime
+}
+
 // Copies of one cached SVG can share a document, so each needs its own IDs and references.
 function namespaceDiagram(svg: SVGSVGElement, prefix: string): void {
   const ids = new Map<string, string>()
@@ -449,7 +505,8 @@ async function renderDiagram(
   config: InitializeConfig,
   index: number,
 ): Promise<SVGSVGElement> {
-  await mathPluginReady
+  const { mermaid, ready } = await loadMermaid()
+  await ready
   mermaid.initialize(config)
   const { svg } = await mermaid.render(createMermaidId(index), code)
   const fragment = DOMPurify.sanitize(svg, {

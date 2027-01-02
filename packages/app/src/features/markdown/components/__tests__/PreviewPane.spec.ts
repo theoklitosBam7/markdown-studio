@@ -1,6 +1,6 @@
 import { type DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import mermaid from 'mermaid'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 
 import type { AppWindow } from '../../../../browser-window'
@@ -14,8 +14,13 @@ import {
   unmountTrackedWrappers,
 } from '@/__tests__/testEnvironment'
 
+import { loadCodeHighlighter, loadMathRenderer } from '../../rendered-document/renderers'
 import { renderPreview, resetDiagramCacheForTests } from '../../rendered-document'
 import PreviewPane from '../PreviewPane.vue'
+
+beforeAll(async () => {
+  await Promise.all([loadCodeHighlighter(), loadMathRenderer()])
+})
 
 afterEach(resetDiagramCacheForTests)
 
@@ -56,6 +61,53 @@ describe('PreviewPane', () => {
     appWindow.desktop = originalDesktop
   })
 
+  it('applies the latest editor scroll after the initial preview becomes ready', async () => {
+    const { bodyHtml, sourceMap } = renderPreview({ content: 'first\n\nsecond' })
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, { props: { html: bodyHtml, ready: false, sourceMap, theme: 'light' } }),
+    )
+    const scroll = wrapper.get('.preview-scroll').element
+    Object.defineProperty(scroll, 'scrollHeight', { value: 500 })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return new DOMRect(0, this.textContent === 'second' ? 100 : 0, 100, 20)
+    })
+
+    wrapper.vm.scrollToSourceOffset(0)
+    wrapper.vm.scrollToSourceOffset(7)
+    await wrapper.setProps({ ready: true })
+    await flushPromises()
+    expect(scroll.scrollTop).toBe(100)
+  })
+
+  it('waits for the preview to be ready before rendering diagrams', async () => {
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockResolvedValue(createDiagramResult('<svg><text>Ready</text></svg>'))
+    const wrapper = trackMountedWrapper(
+      mount(PreviewPane, {
+        props: {
+          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Wait-->Ready;</div></div>',
+          ready: false,
+          sourceMap: [],
+          theme: 'light',
+        },
+      }),
+    )
+    await flushPromises()
+
+    expect(render).not.toHaveBeenCalled()
+    expect(wrapper.find('.mermaid-wrap').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(false)
+
+    await wrapper.setProps({ ready: true })
+    await vi.waitFor(() => expect(render).toHaveBeenCalledOnce())
+    await flushPromises()
+
+    expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true)
+  })
+
   it('opens only rendered diagrams, returns focus on Escape and refreshes on theme change', async () => {
     const render = vi
       .spyOn(mermaid, 'render')
@@ -75,7 +127,9 @@ describe('PreviewPane', () => {
     )
     await flushPromises()
     await wrapper.setProps({ html: `<p>New prose</p>${wrapper.props('html')}` })
-    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true),
+    )
     expect(render).toHaveBeenCalledOnce()
     const trigger = wrapper.get('button[aria-label="Expand diagram"]')
     await trigger.trigger('click')
@@ -84,7 +138,7 @@ describe('PreviewPane', () => {
     expect(document.activeElement).toBe(trigger.element)
 
     await wrapper.setProps({ theme: 'dark' })
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.mermaid-error').exists()).toBe(true))
     expect(wrapper.get('.mermaid-error').text()).toContain('Broken diagram')
     expect(wrapper.find('[aria-label="Expand diagram"]').exists()).toBe(false)
   })
@@ -109,7 +163,9 @@ describe('PreviewPane', () => {
           },
         }),
       )
-      await flushPromises()
+      await vi.waitFor(() =>
+        expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true),
+      )
       await wrapper.get('button[aria-label="Expand diagram"]').trigger('click')
       const viewport = wrapper.get('dialog[open] .viewport').element
       const imageStyle = (): string | undefined =>
@@ -164,7 +220,9 @@ describe('PreviewPane', () => {
           },
         }),
       )
-      await flushPromises()
+      await vi.waitFor(() =>
+        expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true),
+      )
       await wrapper.get('button[aria-label="Expand diagram"]').trigger('click')
 
       // jsdom has no Fullscreen API, so the panel reports its own fullscreen change.

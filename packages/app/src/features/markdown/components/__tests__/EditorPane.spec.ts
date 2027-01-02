@@ -307,6 +307,15 @@ describe('EditorPane', () => {
     expect(wrapper.vm.getScrollState()?.firstVisibleSourceOffset).toBe(11)
   })
 
+  it('measures plain lines without nested highlight elements', () => {
+    const wrapper = mountEditorPane({ content: 'Heading\n\nParagraph\n' })
+    const lines = wrapper.findAll('.match-overlay__line')
+
+    expect(lines.map((line) => line.text())).toEqual(['Heading', '', 'Paragraph', ''])
+    expect(wrapper.findAll('.match-overlay__line > *')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('shows line numbers for the active Markdown Document', async () => {
     const wrapper = mountEditorPane({
       content: 'Heading\n\nParagraph',
@@ -315,6 +324,24 @@ describe('EditorPane', () => {
 
     expect(wrapper.get('.editor-line-numbers').text()).toBe('123')
 
+    wrapper.unmount()
+  })
+
+  it('limits gutter elements to nearby lines and keeps their numbers on scroll', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+    const wrapper = mountEditorPane({ content: 'line\n'.repeat(200) })
+    const editor = wrapper.get('textarea')
+    const numbers = () => wrapper.findAll('.editor-line-numbers li').map((line) => line.text())
+
+    await wrapper.vm.$nextTick()
+    expect(numbers()).toContain('1')
+    expect(numbers()).not.toContain('101')
+
+    editor.element.scrollTop = 2024
+    await editor.trigger('scroll')
+    expect(numbers()).not.toContain('1')
+    expect(numbers()).toEqual(expect.arrayContaining(['101', '102', '103', '104', '105']))
+    expect(numbers()).not.toContain('201')
     wrapper.unmount()
   })
 

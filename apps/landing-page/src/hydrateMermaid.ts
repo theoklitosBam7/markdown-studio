@@ -2,11 +2,11 @@ import { escapeHtml } from './utils/escapeHtml'
 
 // Load Mermaid on demand so the landing shell stays light.
 //
-// The core app renders Mermaid eagerly via renderMermaidBlocks
+// The core app loads Mermaid on demand in renderMermaidBlocks
 // (packages/app/src/features/markdown/rendered-document/index.ts). That module
-// imports mermaid — plus dompurify and marked — at load time and is coupled to
-// markdown-document markup/source maps, so reusing it here would pull those
-// dependencies into the landing shell and regress the lazy load. This
+// still imports marked, DOMPurify, and the Markdown document styles eagerly and
+// is coupled to the document markup and source maps, so reusing it here would
+// pull those dependencies into the landing shell and regress the lazy load. This
 // standalone implementation is kept and aligned on behaviour.
 
 type MermaidTheme = 'classic-dark' | 'neutral'

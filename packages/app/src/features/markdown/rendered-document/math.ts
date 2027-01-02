@@ -1,7 +1,8 @@
-import katex from 'katex'
 import type { TokenizerExtension, Tokens } from 'marked'
 
 import { escapeHtml } from '@/utils/escapeHtml'
+
+import { getMathRenderer } from './renderers'
 
 export interface MathToken extends Tokens.Generic {
   displayMode: boolean
@@ -11,6 +12,7 @@ export interface MathToken extends Tokens.Generic {
 interface RenderedMath {
   error?: string
   html: string
+  needsMath?: true
 }
 
 // Without a limit, one command can cover the document with a box of any size.
@@ -60,12 +62,17 @@ export function maskInlineMath(source: string): string {
 }
 
 export function renderMath({ displayMode, raw, text }: MathToken): RenderedMath {
+  const katex = getMathRenderer()
+  if (!katex) {
+    return { html: `<span class="math-pending">${escapeHtml(raw)}</span>`, needsMath: true }
+  }
+
   try {
     const html = katex.renderToString(text, {
       displayMode,
       maxSize: MAX_SIZE_EM,
       strict: 'ignore',
-      trust: rejectUntrustedCommand,
+      trust: ({ command }) => rejectUntrustedCommand(katex, command),
     })
     // Sanitizing drops the annotation element but keeps its TeX, which would join the MathML text.
     return { html: html.replace(/<annotation[^>]*>[^<]*<\/annotation>/, '') }
@@ -79,6 +86,9 @@ export function renderMath({ displayMode, raw, text }: MathToken): RenderedMath 
 }
 
 /** KaTeX would replace an untrusted command with its red name and drop its content. */
-function rejectUntrustedCommand({ command }: { command: string }): never {
+function rejectUntrustedCommand(
+  katex: (typeof import('katex'))['default'],
+  command: string,
+): never {
   throw new katex.ParseError(`${command} is not available in math`)
 }

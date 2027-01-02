@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 
 import type { Shortcut } from '../../types/shortcuts'
 
+import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+
 import ShortcutsHelp from '../ShortcutsHelp.vue'
 
 const shortcuts: Shortcut[] = [
@@ -21,18 +23,20 @@ const shortcuts: Shortcut[] = [
 ]
 
 function mountShortcutsHelp(overrides: Record<string, unknown> = {}) {
-  return mount(ShortcutsHelp, {
-    props: {
-      isOpen: true,
-      shortcuts,
-      ...overrides,
-    },
-  })
+  return trackMountedWrapper(
+    mount(ShortcutsHelp, {
+      props: {
+        isOpen: true,
+        shortcuts,
+        ...overrides,
+      },
+    }),
+  )
 }
 
 describe('ShortcutsHelp', () => {
   afterEach(() => {
-    document.body.innerHTML = ''
+    unmountTrackedWrappers()
   })
 
   it('renders shortcuts grouped by their group', () => {
@@ -53,10 +57,16 @@ describe('ShortcutsHelp', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
-  it('does not render when closed', () => {
+  it('releases the dialog content when closed and recreates it on demand', async () => {
     const wrapper = mountShortcutsHelp({ isOpen: false })
 
-    expect(wrapper.find('.modal-overlay.open').exists()).toBe(false)
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    await wrapper.setProps({ isOpen: true })
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Command Palette')
+    await wrapper.setProps({ isOpen: false })
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    await wrapper.setProps({ isOpen: true })
+    expect(wrapper.get('[role="dialog"]').text()).toContain('Find')
   })
 
   it('renders formatted shortcut labels', () => {

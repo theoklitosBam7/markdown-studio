@@ -103,7 +103,7 @@ export function useEditorTextLayout(options: EditorTextLayoutOptions) {
     return fallback
   }
 
-  function getFirstVisibleSourceOffset(scrollTop: number): number {
+  function getLineIndexAtHeight(scrollTop: number): number {
     let low = 0
     let high = lines.value.length - 1
     while (low < high) {
@@ -112,7 +112,11 @@ export function useEditorTextLayout(options: EditorTextLayoutOptions) {
       if (line && line.top + line.height <= scrollTop) low = middle + 1
       else high = middle
     }
-    return lines.value[low]?.start ?? 0
+    return low
+  }
+
+  function getFirstVisibleSourceOffset(scrollTop: number): number {
+    return lines.value[getLineIndexAtHeight(scrollTop)]?.start ?? 0
   }
 
   function rememberViewport(force = false): void {
@@ -174,6 +178,7 @@ export function useEditorTextLayout(options: EditorTextLayoutOptions) {
   return {
     getFirstVisibleSourceOffset,
     getLineAtOffset,
+    getLineIndexAtHeight,
     getOffsetBounds,
     lines,
     refresh,

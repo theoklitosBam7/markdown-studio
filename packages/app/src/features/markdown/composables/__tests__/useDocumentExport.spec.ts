@@ -3,7 +3,7 @@ import type {
   DesktopPdfExportInput,
 } from '@markdown-studio/desktop-contract/types'
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h, shallowRef } from 'vue'
@@ -377,13 +377,13 @@ describe('useDocumentExport', () => {
   it('ignores a render that finishes after its dialog was replaced', async () => {
     content.value = '```mermaid\nslow\n```'
     let failSlowRender: (error: Error) => void = () => undefined
-    vi.spyOn(mermaid, 'render').mockReturnValueOnce(
-      new Promise((_, reject) => (failSlowRender = reject)),
-    )
+    const render = vi
+      .spyOn(mermaid, 'render')
+      .mockReturnValueOnce(new Promise((_, reject) => (failSlowRender = reject)))
     const documentExport = await mountExport()
 
     const slowOpen = documentExport.open('html')
-    await flushPromises()
+    await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1))
     documentExport.cancel()
     content.value = 'No diagrams'
     await documentExport.open('pdf')
@@ -457,14 +457,15 @@ describe('useDocumentExport', () => {
   it('keeps the newest theme when an earlier render finishes last', async () => {
     content.value = '```mermaid\nslow\n```'
     let failSlowRender: (error: Error) => void = () => undefined
-    vi.spyOn(mermaid, 'render')
+    const render = vi
+      .spyOn(mermaid, 'render')
       .mockReturnValueOnce(new Promise((_, reject) => (failSlowRender = reject)))
       .mockResolvedValue(createDiagramResult('<svg><text>Dark</text></svg>'))
     const { exportHtml } = stubDesktop()
     const documentExport = await mountExport()
 
     const slowOpen = documentExport.open('html')
-    await flushPromises()
+    await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1))
     documentExport.preferences.updatePresentation({ theme: 'dark' })
     failSlowRender(new Error('Late failure'))
     await slowOpen
