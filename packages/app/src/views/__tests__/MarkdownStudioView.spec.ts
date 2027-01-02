@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -11,10 +11,9 @@ import { resetDiagramCacheForTests } from '@/features/markdown/rendered-document
 import { generateTableTemplate } from '@/features/markdown/utils/tableTemplate'
 import {
   createDiagramResult,
+  mountTracked,
   restoreProperty,
   stubShowModal,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
 } from '@/__tests__/testEnvironment'
 
 import MarkdownStudioView from '../MarkdownStudioView.vue'
@@ -81,14 +80,12 @@ async function mountMarkdownStudioView() {
   await router.push('/')
   await router.isReady()
 
-  const wrapper = trackMountedWrapper(
-    mount(MarkdownStudioView, {
-      attachTo: document.body,
-      global: {
-        plugins: [router],
-      },
-    }),
-  )
+  const wrapper = mountTracked(MarkdownStudioView, {
+    attachTo: document.body,
+    global: {
+      plugins: [router],
+    },
+  })
 
   await flushPromises()
 
@@ -110,7 +107,6 @@ describe('MarkdownStudioView Document Folders', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     document.body.innerHTML = ''
     resetBrowserDocumentSessionForTests()
     resetPwaStateForTests()
@@ -170,7 +166,6 @@ describe('MarkdownStudioView', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     document.body.innerHTML = ''
     resetBrowserDocumentSessionForTests()
     resetPwaStateForTests()

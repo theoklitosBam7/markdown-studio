@@ -1,8 +1,8 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
 
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import * as markdown from '../../rendered-document/renderMarkdownWithSourceMap'
 import * as renderers from '../../rendered-document/renderers'
@@ -10,15 +10,13 @@ import { useMarkdownEditor } from '../useMarkdownEditor'
 
 function mountEditor(initialContent: string) {
   let editor: ReturnType<typeof useMarkdownEditor> | undefined
-  const wrapper = trackMountedWrapper(
-    mount(
-      defineComponent({
-        setup() {
-          editor = useMarkdownEditor({ initialContent })
-          return () => h('div')
-        },
-      }),
-    ),
+  const wrapper = mountTracked(
+    defineComponent({
+      setup() {
+        editor = useMarkdownEditor({ initialContent })
+        return () => h('div')
+      },
+    }),
   )
   if (!editor) throw new Error('Markdown editor was not created.')
 
@@ -65,7 +63,6 @@ describe('useMarkdownEditor renderers', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     loadRequestedRenderers.mockRestore()
     window.localStorage.clear()
     vi.restoreAllMocks()

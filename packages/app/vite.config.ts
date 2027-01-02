@@ -15,6 +15,6 @@ export default defineConfig({
     css: { include: [/katex/] },
     environment: 'jsdom',
     exclude: [...configDefaults.exclude],
-    setupFiles: ['src/__tests__/setupVueWarnings.ts'],
+    setupFiles: ['src/__tests__/setupVueWarnings.ts', 'src/__tests__/setupMountedWrappers.ts'],
   },
 })

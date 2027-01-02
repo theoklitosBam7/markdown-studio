@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import OutlineSidebar from '../OutlineSidebar.vue'
 
 describe('OutlineSidebar', () => {
   it('shows heading hierarchy and emits the selected source offset', async () => {
-    const wrapper = mount(OutlineSidebar, {
+    const wrapper = mountTracked(OutlineSidebar, {
       props: {
         activeHeadingId: 'block-1',
         headings: [
@@ -27,7 +28,7 @@ describe('OutlineSidebar', () => {
   })
 
   it('hides the folder tab when the folder browser is unavailable', () => {
-    const wrapper = mount(OutlineSidebar, {
+    const wrapper = mountTracked(OutlineSidebar, {
       props: { headings: [] },
     })
 
@@ -36,7 +37,7 @@ describe('OutlineSidebar', () => {
   })
 
   it('switches to the folder tab when the folder browser is available', async () => {
-    const wrapper = mount(OutlineSidebar, {
+    const wrapper = mountTracked(OutlineSidebar, {
       props: { folderTabAvailable: true, headings: [] },
     })
 

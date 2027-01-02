@@ -1,15 +1,12 @@
-import type { VueWrapper } from '@vue/test-utils'
-
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { nextTick } from 'vue'
 
+import { mountTracked } from '@/__tests__/testEnvironment'
+
 import StatusBar from '../StatusBar.vue'
 
-const wrappers: VueWrapper[] = []
-
 function mountStatusBar(overrides: Record<string, unknown> = {}) {
-  const wrapper = mount(StatusBar, {
+  return mountTracked(StatusBar, {
     props: {
       chars: 7932,
       diagrams: 2,
@@ -19,17 +16,10 @@ function mountStatusBar(overrides: Record<string, unknown> = {}) {
       ...overrides,
     },
   })
-
-  wrappers.push(wrapper)
-  return wrapper
 }
 
 describe('StatusBar', () => {
   afterEach(async () => {
-    for (const wrapper of wrappers) {
-      wrapper.unmount()
-    }
-    wrappers.length = 0
     await nextTick()
     document.body.innerHTML = ''
   })

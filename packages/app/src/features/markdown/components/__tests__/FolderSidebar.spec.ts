@@ -1,7 +1,8 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 
 import type { DocumentFolderNode } from '../../types'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import FolderSidebar from '../FolderSidebar.vue'
 
@@ -27,16 +28,8 @@ const fileNode: DocumentFolderNode = {
   relativePath: 'notes.md',
 }
 
-const mountedWrappers: ReturnType<typeof mount>[] = []
-
-afterEach(() => {
-  for (const wrapper of mountedWrappers.splice(0)) {
-    wrapper.unmount()
-  }
-})
-
 function mountSidebar(overrides: Record<string, unknown> = {}) {
-  const wrapper = mount(FolderSidebar, {
+  return mountTracked(FolderSidebar, {
     attachTo: document.body,
     props: {
       activePath: null,
@@ -46,10 +39,6 @@ function mountSidebar(overrides: Record<string, unknown> = {}) {
       ...overrides,
     },
   })
-
-  mountedWrappers.push(wrapper)
-
-  return wrapper
 }
 
 describe('FolderSidebar', () => {

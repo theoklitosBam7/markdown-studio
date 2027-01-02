@@ -1,14 +1,11 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { computed, defineComponent, h } from 'vue'
 
 import type { ShortcutBinding } from '../../types/shortcuts'
 import type { UseShortcutsDeps } from '../useShortcuts'
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import { useShortcuts } from '../useShortcuts'
-
-afterEach(unmountTrackedWrappers)
 
 function binding(
   input: Partial<ShortcutBinding> & Pick<ShortcutBinding, 'handler' | 'id' | 'keys'>,
@@ -30,15 +27,13 @@ function createKeyboardEvent(
 function mountShortcuts(deps: UseShortcutsDeps): ReturnType<typeof useShortcuts> {
   let shortcuts: ReturnType<typeof useShortcuts> | undefined
 
-  trackMountedWrapper(
-    mount(
-      defineComponent({
-        setup() {
-          shortcuts = useShortcuts(deps)
-          return () => h('div')
-        },
-      }),
-    ),
+  mountTracked(
+    defineComponent({
+      setup() {
+        shortcuts = useShortcuts(deps)
+        return () => h('div')
+      },
+    }),
   )
 
   if (!shortcuts) throw new Error('Shortcut owner did not mount')
@@ -312,7 +307,7 @@ describe('useShortcuts', () => {
         },
       })
 
-      const wrapper = trackMountedWrapper(mount(Harness))
+      const wrapper = mountTracked(Harness)
       expect(addSpy).toHaveBeenCalledWith('keydown', expect.any(Function))
 
       wrapper.unmount()

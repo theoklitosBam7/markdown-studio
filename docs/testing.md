@@ -7,11 +7,14 @@ The `app` Vitest project uses `isolate: false` to reuse one jsdom environment pe
 Every app spec must leave the shared environment as it found it:
 
 - Restore changed globals and prototype methods with `restoreProperty`.
-- Track mounted components with `trackMountedWrapper` and call `unmountTrackedWrappers` in `afterEach`.
+- Mount components with `mountTracked`. It registers the wrapper, and the app test setup unmounts tracked wrappers in `afterEach` after every test, including failed tests.
+- Use `trackMountedWrapper` when a wrapper comes from another helper, so the setup can unmount it too.
 - Clear local and session storage.
 - Restore timers, mocks, and stubs.
 
-Use the helpers in `packages/app/src/__tests__/testEnvironment.ts`.
+Use the helpers in `packages/app/src/__tests__/testEnvironment.ts`. The setup file is `packages/app/src/__tests__/setupMountedWrappers.ts`.
+
+Do not import `mount` directly from Vue Test Utils in app specs. The lint rule rejects it and points to `mountTracked`.
 
 Do not use `enableAutoUnmount` from Vue Test Utils. It allows only one registration per worker, so it fails when two test files share a worker. The lint rule rejects the import in app specs.
 

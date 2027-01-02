@@ -38,6 +38,7 @@ const runLint = async (filePaths) => {
   const output = JSON.parse(stdout)
 
   return (output.diagnostics ?? []).map((diagnostic) => ({
+    help: diagnostic.help,
     message: diagnostic.message,
     ruleId: diagnostic.code,
   }))
@@ -210,6 +211,20 @@ describe('Vite+ lint boundaries configuration', () => {
       message: expect.stringContaining(
         "'enableAutoUnmount' import from '@vue/test-utils' is restricted",
       ),
+      ruleId: 'eslint(no-restricted-imports)',
+    })
+  })
+
+  it('rejects mount in app test files and points to mountTracked', async () => {
+    const messages = await lintTemporaryExternalDependency({
+      fromParent: featuresRoot,
+      fromPath: '__tests__/source.spec.ts',
+      sourceCode: "import { mount } from '@vue/test-utils'\nvoid mount\n",
+    })
+
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatchObject({
+      help: expect.stringContaining('mountTracked'),
       ruleId: 'eslint(no-restricted-imports)',
     })
   })

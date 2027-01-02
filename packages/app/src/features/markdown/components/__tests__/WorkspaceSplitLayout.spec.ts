@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import WorkspaceSplitLayout from '../WorkspaceSplitLayout.vue'
 
@@ -40,7 +41,7 @@ describe('WorkspaceSplitLayout', () => {
   })
 
   it('gives the editor and Live Preview equal shares with a separate gutter by default', () => {
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       props: { viewMode: 'split' },
       slots: {
         editor: '<textarea>Existing Markdown Document</textarea>',
@@ -64,7 +65,7 @@ describe('WorkspaceSplitLayout', () => {
     [500, 'Double-click to reset the width.'],
   ])('provides hover guidance for the divider at %i pixels', async (width, title) => {
     containerWidth = width
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
 
     expect(wrapper.get('[role="separator"]').attributes('title')).toBe(title)
@@ -73,7 +74,7 @@ describe('WorkspaceSplitLayout', () => {
 
   it('restores the saved editor share without writing a default on mount', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.6')
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
 
     expect(wrapper.get<HTMLElement>('.workspace-split').element.style.gridTemplateColumns).toBe(
@@ -94,7 +95,7 @@ describe('WorkspaceSplitLayout', () => {
     'adjusts only the editor preference with %s and Shift=%s',
     async (key, shiftKey, saved, percentage) => {
       window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '320')
-      const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+      const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
       await nextTick()
       const divider = wrapper.get('[role="separator"]')
 
@@ -112,7 +113,7 @@ describe('WorkspaceSplitLayout', () => {
   )
 
   it('lets a user submit an editor percentage without dragging', async () => {
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       attachTo: document.body,
       props: { viewMode: 'split' },
     })
@@ -131,7 +132,7 @@ describe('WorkspaceSplitLayout', () => {
 
   it('dismisses the width panel on an outside click without saving a draft or stealing focus', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.6')
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       attachTo: document.body,
       props: { viewMode: 'split' },
       slots: { editor: '<textarea>Keep editing</textarea>' },
@@ -156,7 +157,7 @@ describe('WorkspaceSplitLayout', () => {
 
   it('ignores an empty percentage instead of replacing the saved share', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.6')
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
     await wrapper.get('button[aria-label="Pane widths"]').trigger('click')
     await wrapper.get('input').setValue('')
@@ -166,7 +167,7 @@ describe('WorkspaceSplitLayout', () => {
   })
 
   it('lets a user close the width panel without applying an unfinished value', async () => {
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       attachTo: document.body,
       props: { viewMode: 'split' },
     })
@@ -183,7 +184,7 @@ describe('WorkspaceSplitLayout', () => {
   })
 
   it('closes the width controls with Escape and returns focus to their trigger', async () => {
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       attachTo: document.body,
       props: { viewMode: 'split' },
     })
@@ -205,7 +206,7 @@ describe('WorkspaceSplitLayout', () => {
       window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.7')
       window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '320')
       containerWidth = 500
-      const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+      const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
       await nextTick()
       expect(wrapper.get('[role="separator"]').attributes('tabindex')).toBe('-1')
       await wrapper.get('button[aria-label="Pane widths"]').trigger('click')
@@ -224,7 +225,7 @@ describe('WorkspaceSplitLayout', () => {
   it('drafts a drag from the displayed share and saves only after release', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.9')
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '320')
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
     const divider = wrapper.get('[role="separator"]')
     dispatchPointer(divider.element, 'pointerdown', 720)
@@ -241,7 +242,7 @@ describe('WorkspaceSplitLayout', () => {
 
   it('does not save a constrained click or a cancelled drag', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.9')
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
     const divider = wrapper.get('[role="separator"]')
     dispatchPointer(divider.element, 'pointerdown', 720)
@@ -263,7 +264,7 @@ describe('WorkspaceSplitLayout', () => {
   })
 
   it('shows the effective percentage after clamping a submitted value', async () => {
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
     await wrapper.get('button[aria-label="Pane widths"]').trigger('click')
     const input = wrapper.get<HTMLInputElement>('input')
@@ -276,7 +277,7 @@ describe('WorkspaceSplitLayout', () => {
 
   it('temporarily clamps the saved share to pane limits and restores it when space returns', async () => {
     window.localStorage.setItem('markdown-studio:workspace-split-ratio', '0.6')
-    const wrapper = mount(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
+    const wrapper = mountTracked(WorkspaceSplitLayout, { props: { viewMode: 'split' } })
     await nextTick()
 
     containerWidth = 624
@@ -305,7 +306,7 @@ describe('WorkspaceSplitLayout', () => {
   })
 
   it('keeps pane instances while single-pane modes remove the hidden pane and gutter from layout', async () => {
-    const wrapper = mount(WorkspaceSplitLayout, {
+    const wrapper = mountTracked(WorkspaceSplitLayout, {
       attachTo: document.body,
       props: { viewMode: 'split' },
       slots: { editor: '<textarea>Keep this document</textarea>', preview: '<p>Preview</p>' },

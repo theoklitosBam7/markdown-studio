@@ -1,6 +1,8 @@
-import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import EditorDisplaySettings from '../EditorDisplaySettings.vue'
 import { DEFAULT_EDITOR_DISPLAY_PREFERENCES } from '../../types/editorDisplayPreferences'
@@ -15,7 +17,7 @@ function accessibleDescription(element: HTMLElement): string {
 }
 
 function mountSettings(overrides: { isMobile?: boolean } = {}) {
-  return mount(EditorDisplaySettings, {
+  return mountTracked(EditorDisplaySettings, {
     attachTo: document.body,
     props: {
       isMobile: overrides.isMobile ?? false,
@@ -396,7 +398,7 @@ describe('EditorDisplaySettings', () => {
   it('dismisses on a desktop outside click without restoring the opener focus', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)
-    const wrapper = mount(EditorDisplaySettings, {
+    const wrapper = mountTracked(EditorDisplaySettings, {
       attachTo: document.body,
       props: {
         isMobile: false,
@@ -433,7 +435,7 @@ describe('EditorDisplaySettings', () => {
   it('returns focus to the initiating element after explicit close or Escape', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)
-    const wrapper = mount(EditorDisplaySettings, {
+    const wrapper = mountTracked(EditorDisplaySettings, {
       attachTo: document.body,
       props: {
         isMobile: false,
@@ -479,7 +481,7 @@ describe('EditorDisplaySettings', () => {
   })
 
   it('explains the mobile font floor for a stored font size below 16 px', () => {
-    const wrapper = mount(EditorDisplaySettings, {
+    const wrapper = mountTracked(EditorDisplaySettings, {
       props: {
         isMobile: true,
         isOpen: true,

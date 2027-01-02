@@ -3,17 +3,12 @@ import type {
   DesktopPdfExportInput,
 } from '@markdown-studio/desktop-contract/types'
 
-import { mount } from '@vue/test-utils'
 import mermaid from 'mermaid'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import {
-  createDiagramResult,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
-} from '@/__tests__/testEnvironment'
+import { createDiagramResult, mountTracked } from '@/__tests__/testEnvironment'
 
 import type { AppWindow } from '../../../../browser-window'
 
@@ -42,7 +37,7 @@ async function mountExport() {
   })
   await router.push('/')
   await router.isReady()
-  trackMountedWrapper(mount(Harness, { global: { plugins: [router] } }))
+  mountTracked(Harness, { global: { plugins: [router] } })
 
   if (!documentExport) throw new Error('Document export did not mount')
   return documentExport
@@ -108,7 +103,6 @@ describe('useDocumentExport', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     resetDiagramCacheForTests()
     vi.useRealTimers()
     vi.restoreAllMocks()

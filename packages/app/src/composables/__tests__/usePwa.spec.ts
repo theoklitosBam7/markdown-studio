@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent } from 'vue'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import { registerPwaServiceWorker, resetPwaStateForTests, usePwa } from '../usePwa'
 
@@ -13,7 +14,7 @@ class MockBeforeInstallPromptEvent extends Event {
 }
 
 function mountHarness() {
-  return mount(
+  return mountTracked(
     defineComponent({
       setup() {
         return usePwa()

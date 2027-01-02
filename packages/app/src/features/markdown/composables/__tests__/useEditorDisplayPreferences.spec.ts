@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
-import { mount } from '@vue/test-utils'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import { useEditorDisplayPreferences } from '../useEditorDisplayPreferences'
 import { isValidEditorDisplayNumber } from '../../types/editorDisplayPreferences'
 
 function mountOwner() {
   let preferences: ReturnType<typeof useEditorDisplayPreferences> | undefined
-  const wrapper = mount(
+  const wrapper = mountTracked(
     defineComponent({
       render: () => h('div'),
       setup() {

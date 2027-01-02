@@ -1,11 +1,11 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import MobileToolbarActions from '../MobileToolbarActions.vue'
 
 describe('MobileToolbarActions', () => {
   let container: HTMLDivElement
-  const mountedToolbars: { unmount: () => void }[] = []
 
   beforeEach(() => {
     container = document.createElement('div')
@@ -13,15 +13,11 @@ describe('MobileToolbarActions', () => {
   })
 
   afterEach(() => {
-    for (const wrapper of mountedToolbars.splice(0)) {
-      wrapper.unmount()
-    }
-
     document.body.innerHTML = ''
   })
 
   function mountToolbar(overrides: Record<string, unknown> = {}) {
-    const wrapper = mount(MobileToolbarActions, {
+    const wrapper = mountTracked(MobileToolbarActions, {
       attachTo: container,
       props: {
         availableModes: ['editor', 'preview'],
@@ -35,7 +31,6 @@ describe('MobileToolbarActions', () => {
       },
     })
 
-    mountedToolbars.push(wrapper)
     return wrapper
   }
 

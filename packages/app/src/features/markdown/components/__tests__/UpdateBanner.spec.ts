@@ -1,11 +1,6 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import {
-  restoreProperty,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
-} from '@/__tests__/testEnvironment'
+import { mountTracked, restoreProperty } from '@/__tests__/testEnvironment'
 
 import UpdateBanner from '../UpdateBanner.vue'
 
@@ -17,7 +12,6 @@ describe('UpdateBanner', () => {
     restoreProperty(navigator, 'clipboard', originalClipboard)
     vi.useRealTimers()
     vi.restoreAllMocks()
-    unmountTrackedWrappers()
   })
 
   it('shows a copyable Homebrew upgrade command instead of direct download', async () => {
@@ -28,17 +22,15 @@ describe('UpdateBanner', () => {
       },
     })
 
-    const wrapper = trackMountedWrapper(
-      mount(UpdateBanner, {
-        props: {
-          currentVersion: '0.6.0',
-          homebrewUpgradeCommand: upgradeCommand,
-          isHomebrewInstall: true,
-          latestVersion: '0.7.0',
-          status: 'update-available',
-        },
-      }),
-    )
+    const wrapper = mountTracked(UpdateBanner, {
+      props: {
+        currentVersion: '0.6.0',
+        homebrewUpgradeCommand: upgradeCommand,
+        isHomebrewInstall: true,
+        latestVersion: '0.7.0',
+        status: 'update-available',
+      },
+    })
 
     expect(wrapper.get('.update-banner__command').text()).toBe(upgradeCommand)
     expect(wrapper.find('.update-banner__download-btn').exists()).toBe(false)
@@ -50,16 +42,14 @@ describe('UpdateBanner', () => {
   })
 
   it('shows direct download for non-Homebrew installs', () => {
-    const wrapper = trackMountedWrapper(
-      mount(UpdateBanner, {
-        props: {
-          currentVersion: '0.6.0',
-          isHomebrewInstall: false,
-          latestVersion: '0.7.0',
-          status: 'update-available',
-        },
-      }),
-    )
+    const wrapper = mountTracked(UpdateBanner, {
+      props: {
+        currentVersion: '0.6.0',
+        isHomebrewInstall: false,
+        latestVersion: '0.7.0',
+        status: 'update-available',
+      },
+    })
 
     expect(wrapper.find('.update-banner__command').exists()).toBe(false)
     expect(wrapper.get('.update-banner__download-btn').text()).toBe('Download')
@@ -74,15 +64,13 @@ describe('UpdateBanner', () => {
       },
     })
 
-    const wrapper = trackMountedWrapper(
-      mount(UpdateBanner, {
-        props: {
-          homebrewUpgradeCommand: upgradeCommand,
-          isHomebrewInstall: true,
-          status: 'update-available',
-        },
-      }),
-    )
+    const wrapper = mountTracked(UpdateBanner, {
+      props: {
+        homebrewUpgradeCommand: upgradeCommand,
+        isHomebrewInstall: true,
+        status: 'update-available',
+      },
+    })
 
     await wrapper.get('.update-banner__copy-btn').trigger('click')
     wrapper.unmount()

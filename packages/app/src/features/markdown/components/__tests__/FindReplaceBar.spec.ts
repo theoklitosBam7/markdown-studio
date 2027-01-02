@@ -1,10 +1,11 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import FindReplaceBar from '../FindReplaceBar.vue'
 
 function mountBar(overrides: Record<string, unknown> = {}) {
-  return mount(FindReplaceBar, {
+  return mountTracked(FindReplaceBar, {
     props: {
       activeMatchNumber: 2,
       matchCase: false,

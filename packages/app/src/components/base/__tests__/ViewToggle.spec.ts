@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import ViewToggle from '../ViewToggle.vue'
 
 describe('ViewToggle', () => {
   it('shows a clear icon for each available workspace view', () => {
-    const wrapper = mount(ViewToggle, {
+    const wrapper = mountTracked(ViewToggle, {
       props: {
         availableModes: ['editor', 'split', 'preview'],
         modelValue: 'split',
@@ -16,7 +17,7 @@ describe('ViewToggle', () => {
   })
 
   it('renders only the provided modes', () => {
-    const wrapper = mount(ViewToggle, {
+    const wrapper = mountTracked(ViewToggle, {
       props: {
         availableModes: ['editor', 'preview'],
         modelValue: 'editor',
@@ -31,7 +32,7 @@ describe('ViewToggle', () => {
   })
 
   it('emits the selected mode when clicked', async () => {
-    const wrapper = mount(ViewToggle, {
+    const wrapper = mountTracked(ViewToggle, {
       props: {
         availableModes: ['editor', 'preview'],
         modelValue: 'editor',
@@ -44,7 +45,7 @@ describe('ViewToggle', () => {
   })
 
   it('keeps an accessible name when the labels are hidden', () => {
-    const wrapper = mount(ViewToggle, {
+    const wrapper = mountTracked(ViewToggle, {
       props: {
         availableModes: ['editor', 'preview'],
         iconsOnly: true,

@@ -1,4 +1,4 @@
-import { type DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { type DOMWrapper, flushPromises } from '@vue/test-utils'
 import mermaid from 'mermaid'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
@@ -8,10 +8,9 @@ import type { AppWindow } from '../../../../browser-window'
 import {
   createDiagramResult,
   dispatchPointer,
+  mountTracked,
   restoreProperty,
   stubShowModal,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
 } from '@/__tests__/testEnvironment'
 
 import { loadCodeHighlighter, loadMathRenderer } from '../../rendered-document/renderers'
@@ -55,7 +54,6 @@ describe('PreviewPane', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     restoreShowModal()
     vi.restoreAllMocks()
     appWindow.desktop = originalDesktop
@@ -63,9 +61,9 @@ describe('PreviewPane', () => {
 
   it('applies the latest editor scroll after the initial preview becomes ready', async () => {
     const { bodyHtml, sourceMap } = renderPreview({ content: 'first\n\nsecond' })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, { props: { html: bodyHtml, ready: false, sourceMap, theme: 'light' } }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      props: { html: bodyHtml, ready: false, sourceMap, theme: 'light' },
+    })
     const scroll = wrapper.get('.preview-scroll').element
     Object.defineProperty(scroll, 'scrollHeight', { value: 500 })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -85,16 +83,14 @@ describe('PreviewPane', () => {
     const render = vi
       .spyOn(mermaid, 'render')
       .mockResolvedValue(createDiagramResult('<svg><text>Ready</text></svg>'))
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        props: {
-          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Wait-->Ready;</div></div>',
-          ready: false,
-          sourceMap: [],
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      props: {
+        html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Wait-->Ready;</div></div>',
+        ready: false,
+        sourceMap: [],
+        theme: 'light',
+      },
+    })
     await flushPromises()
 
     expect(render).not.toHaveBeenCalled()
@@ -115,16 +111,14 @@ describe('PreviewPane', () => {
         createDiagramResult('<svg viewBox="0 0 120 60"><text>First</text></svg>'),
       )
       .mockRejectedValue(new Error('Broken diagram'))
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Viewer-->Cache;</div></div>',
-          sourceMap: [],
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; Viewer-->Cache;</div></div>',
+        sourceMap: [],
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await wrapper.setProps({ html: `<p>New prose</p>${wrapper.props('html')}` })
     await vi.waitFor(() =>
@@ -153,16 +147,14 @@ describe('PreviewPane', () => {
     )
     Element.prototype.setPointerCapture = vi.fn()
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          attachTo: document.body,
-          props: {
-            html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
-            sourceMap: [],
-            theme: 'light',
-          },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+          sourceMap: [],
+          theme: 'light',
+        },
+      })
       await vi.waitFor(() =>
         expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true),
       )
@@ -210,16 +202,14 @@ describe('PreviewPane', () => {
       },
     })
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          attachTo: document.body,
-          props: {
-            html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
-            sourceMap: [],
-            theme: 'light',
-          },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        attachTo: document.body,
+        props: {
+          html: '<div class="mermaid-wrap"><div class="mermaid">graph TD; A-->B;</div></div>',
+          sourceMap: [],
+          theme: 'light',
+        },
+      })
       await vi.waitFor(() =>
         expect(wrapper.find('button[aria-label="Expand diagram"]').exists()).toBe(true),
       )
@@ -260,16 +250,14 @@ describe('PreviewPane', () => {
     const code = 'if (a < b) {\n\treturn "x"\n}\n'
     const rendered = renderPreview({ content: `\`\`\`ts\n${code}\`\`\`\n\n\`\`\`\nplain\n\`\`\`` })
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          props: {
-            codeLineNumbers: true,
-            html: rendered.bodyHtml,
-            sourceMap: rendered.sourceMap,
-            theme: 'light',
-          },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        props: {
+          codeLineNumbers: true,
+          html: rendered.bodyHtml,
+          sourceMap: rendered.sourceMap,
+          theme: 'light',
+        },
+      })
       await flushPromises()
 
       const buttons = wrapper.findAll('button[aria-label="Copy code"]')
@@ -304,11 +292,9 @@ describe('PreviewPane', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const rendered = renderPreview({ content: '```ts\nconst answer = 42\n```' })
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+      })
       await flushPromises()
       const button = wrapper.get('button[aria-label="Copy code"]')
       const status = () => wrapper.get('[role="status"]').text()
@@ -356,11 +342,9 @@ describe('PreviewPane', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const rendered = renderPreview({ content: '```ts\nconst answer = 42\n```' })
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+      })
       await flushPromises()
       const oldButton = wrapper.get('button[aria-label="Copy code"]')
       await oldButton.trigger('click')
@@ -390,11 +374,9 @@ describe('PreviewPane', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const rendered = renderPreview({ content: '```\nsame\n```' })
     try {
-      const wrapper = trackMountedWrapper(
-        mount(PreviewPane, {
-          props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
-        }),
-      )
+      const wrapper = mountTracked(PreviewPane, {
+        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+      })
       await flushPromises()
       const status = () => wrapper.get('[role="status"]').text()
 
@@ -419,11 +401,9 @@ describe('PreviewPane', () => {
 
   it('shows code line numbers only when the preference is on', async () => {
     const rendered = renderPreview({ content: '```\none\ntwo\n```' })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+    })
     await flushPromises()
     expect(wrapper.get('.rendered-md').classes()).not.toContain('show-code-line-numbers')
 
@@ -438,7 +418,7 @@ describe('PreviewPane', () => {
   })
 
   it('marks source-backed preview elements as jump targets', async () => {
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: '<p data-source-id="block-1" data-source-start="12" data-source-end="24">Hello</p>',
         sourceMap: [{ end: 24, id: 'block-1', start: 12, type: 'paragraph' }],
@@ -453,7 +433,7 @@ describe('PreviewPane', () => {
   })
 
   it('shows no floating Source Navigation hint or pane header', () => {
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: '<p>Hello</p>',
         sourceMap: [],
@@ -469,17 +449,15 @@ describe('PreviewPane', () => {
   it('shows the gutter and line chip for the innermost hovered block and jumps to its line on click', async () => {
     const content = ['> Quote paragraph', '>', '> - Nested item'].join('\n')
     const rendered = renderPreview({ content })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          html: rendered.bodyHtml,
-          sourceContent: content,
-          sourceMap: rendered.sourceMap,
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        html: rendered.bodyHtml,
+        sourceContent: content,
+        sourceMap: rendered.sourceMap,
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await nextTick()
 
@@ -512,12 +490,10 @@ describe('PreviewPane', () => {
 
   it('keeps the gutter while the pointer crosses its margin', async () => {
     const rendered = renderPreview({ content: 'Paragraph text' })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: { html: rendered.bodyHtml, sourceMap: rendered.sourceMap, theme: 'light' },
+    })
     await flushPromises()
     await nextTick()
 
@@ -539,17 +515,15 @@ describe('PreviewPane', () => {
   it('resolves a modifier-click word in the source and keeps double-click native', async () => {
     const content = 'alpha beta gamma'
     const rendered = renderPreview({ content })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          html: rendered.bodyHtml,
-          sourceContent: content,
-          sourceMap: rendered.sourceMap,
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        html: rendered.bodyHtml,
+        sourceContent: content,
+        sourceMap: rendered.sourceMap,
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await nextTick()
 
@@ -565,17 +539,15 @@ describe('PreviewPane', () => {
   it('jumps from inline math to its block and from display math to its equation', async () => {
     const content = 'First\n\nThe x in $y+x$\n\n$$\ny+x\n$$'
     const rendered = renderPreview({ content })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          html: rendered.bodyHtml,
-          sourceContent: content,
-          sourceMap: rendered.sourceMap,
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        html: rendered.bodyHtml,
+        sourceContent: content,
+        sourceMap: rendered.sourceMap,
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await nextTick()
 
@@ -593,18 +565,16 @@ describe('PreviewPane', () => {
   it('highlights the active caret block and hides source indicators when disabled', async () => {
     const content = '# Heading\n\nFirst paragraph\n\nSecond paragraph'
     const rendered = renderPreview({ content })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          activeSourceId: rendered.sourceMap[2]?.id ?? null,
-          html: rendered.bodyHtml,
-          sourceContent: content,
-          sourceMap: rendered.sourceMap,
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        activeSourceId: rendered.sourceMap[2]?.id ?? null,
+        html: rendered.bodyHtml,
+        sourceContent: content,
+        sourceMap: rendered.sourceMap,
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await nextTick()
 
@@ -631,17 +601,15 @@ describe('PreviewPane', () => {
   it('reveals the selected block or the first block in view in the editor', async () => {
     const content = '# Heading\n\nFirst paragraph\n\nSecond paragraph'
     const rendered = renderPreview({ content })
-    const wrapper = trackMountedWrapper(
-      mount(PreviewPane, {
-        attachTo: document.body,
-        props: {
-          html: rendered.bodyHtml,
-          sourceContent: content,
-          sourceMap: rendered.sourceMap,
-          theme: 'light',
-        },
-      }),
-    )
+    const wrapper = mountTracked(PreviewPane, {
+      attachTo: document.body,
+      props: {
+        html: rendered.bodyHtml,
+        sourceContent: content,
+        sourceMap: rendered.sourceMap,
+        theme: 'light',
+      },
+    })
     await flushPromises()
     await nextTick()
 
@@ -667,7 +635,7 @@ describe('PreviewPane', () => {
   })
 
   it('requests source replacements when task list checkboxes are clicked', async () => {
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: [
           '<ul>',
@@ -693,7 +661,7 @@ describe('PreviewPane', () => {
   })
 
   it('enables rendered task list checkboxes for interaction', async () => {
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: '<li data-checkbox-start="2" data-checkbox-end="5"><input checked disabled type="checkbox">Task</li>',
         sourceMap: [],
@@ -710,7 +678,7 @@ describe('PreviewPane', () => {
   })
 
   it('preserves source attributes across sanitization and rerenders', async () => {
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: '<p data-source-id="block-1" data-source-start="0" data-source-end="5">Hello</p>',
         sourceMap: [{ end: 5, id: 'block-1', start: 0, type: 'paragraph' }],
@@ -754,7 +722,7 @@ describe('PreviewPane', () => {
       shell: { openExternal: async () => undefined },
     }
 
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         documentPath: '/tmp/notes.md',
         html: '<p><img alt="diagram" src="./.markdown-studio/assets/diagram.png"></p>',
@@ -803,7 +771,7 @@ describe('PreviewPane', () => {
       },
     }
 
-    const wrapper = mount(PreviewPane, {
+    const wrapper = mountTracked(PreviewPane, {
       props: {
         html: '<iframe src="https://example.com"></iframe><p><a href="https://example.com">Read more</a></p>',
         sourceMap: [],
