@@ -1,4 +1,8 @@
-import type { DesktopApi } from '@markdown-studio/desktop-contract/types'
+import type {
+  DesktopApi,
+  DesktopDocumentFolderRestore,
+  DesktopWorkspaceDraft,
+} from '@markdown-studio/desktop-contract/types'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -19,6 +23,7 @@ import {
 } from '@/__tests__/testEnvironment'
 import { resetPwaStateForTests } from '@/composables/usePwa'
 
+import * as renderedDocument from '../../rendered-document'
 import { resetBrowserDocumentSessionForTests } from '../useDocumentActions'
 import { useEditorWorkspaceController } from '../useEditorWorkspaceController'
 
@@ -131,6 +136,113 @@ describe('useEditorWorkspaceController', () => {
     window.confirm = originalConfirm
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('pauses transitions only through the first desktop paint', async () => {
+    vi.useFakeTimers()
+    appWindow.desktop = createDesktopApi()
+    const { wrapper } = await mountWorkspace()
+    trackMountedWrapper(wrapper)
+
+    const classes = document.documentElement.classList
+    expect(classes.contains('theme-transitioning')).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(classes.contains('theme-transitioning')).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(classes.contains('theme-transitioning')).toBe(false)
+  })
+
+  it('keeps Live Preview decoration paused until desktop startup restore finishes', async () => {
+    let finishRestore = () => {}
+    const restoreWorkspaceDraft = vi.fn(
+      () =>
+        new Promise<DesktopWorkspaceDraft | null>((resolve) => {
+          finishRestore = () =>
+            resolve({
+              activeDocument: {
+                content: '# Plain document',
+                label: 'notes.md',
+                path: null,
+                savedContent: '# Plain document',
+              },
+              updatedAt: '2026-01-01T00:00:00.000Z',
+              version: 1,
+            })
+        }),
+    )
+    appWindow.desktop = createDesktopApi()
+    appWindow.desktop.documents.restoreWorkspaceDraft = restoreWorkspaceDraft
+
+    const { workspace, wrapper } = await mountWorkspace()
+    trackMountedWrapper(wrapper)
+
+    expect(workspace.state.isPreviewReady.value).toBe(false)
+
+    finishRestore()
+    await flushPromises()
+
+    expect(workspace.state.isPreviewReady.value).toBe(true)
+    expect(workspace.state.content.value).toBe('# Plain document')
+  })
+
+  it('accepts desktop commands while Live Preview waits for renderers', async () => {
+    const api = createDesktopApi()
+    appWindow.desktop = api
+    let finishLoading = () => {}
+    vi.spyOn(renderedDocument, 'prepareMarkdownRenderers').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishLoading = () => resolve({ failures: [], loadedAny: false })
+        }),
+    )
+
+    const { workspace, wrapper } = await mountWorkspace()
+    trackMountedWrapper(wrapper)
+    await flushPromises()
+    try {
+      expect(workspace.state.isPreviewReady.value).toBe(false)
+      expect(api.commands.onAppCommand).toHaveBeenCalledOnce()
+    } finally {
+      finishLoading()
+      await flushPromises()
+    }
+    expect(workspace.state.isPreviewReady.value).toBe(true)
+  })
+
+  it('marks Live Preview ready without waiting for Document Folder restore', async () => {
+    let finishFolders = () => {}
+    const api = createDesktopApi()
+    api.documents.restoreWorkspaceDraft = vi.fn(async () => ({
+      activeDocument: {
+        content: '# Plain document',
+        label: 'notes.md',
+        path: null,
+        savedContent: '# Plain document',
+      },
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      version: 1 as const,
+    }))
+    api.folders = {
+      add: vi.fn(async () => ({ ok: false as const, reason: 'cancelled' as const })),
+      list: vi.fn(async () => ({ entries: [], ok: true as const })),
+      remove: vi.fn(async () => undefined),
+      restore: vi.fn(
+        () =>
+          new Promise<DesktopDocumentFolderRestore>((resolve) => {
+            finishFolders = () => resolve({ folders: [], removedCount: 0 })
+          }),
+      ),
+    }
+    appWindow.desktop = api
+
+    const { workspace, wrapper } = await mountWorkspace()
+    trackMountedWrapper(wrapper)
+
+    await vi.waitFor(() => expect(workspace.state.isPreviewReady.value).toBe(true))
+    expect(workspace.state.content.value).toBe('# Plain document')
+
+    finishFolders()
+    await flushPromises()
   })
 
   it('replaces the current match through the editor adapter and restores editor focus', async () => {

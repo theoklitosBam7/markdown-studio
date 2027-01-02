@@ -1,4 +1,3 @@
-import hljs from 'highlight.js/lib/common'
 import { Marked, marked, type RendererExtension, type Token, type Tokens } from 'marked'
 
 import { escapeHtml } from '@/utils/escapeHtml'
@@ -7,6 +6,18 @@ import type { MarkdownSourceMapEntry } from '../types'
 import type { SourceRange } from '../utils/sourceNavigation'
 
 import { maskInlineMath, mathExtensions, type MathToken, renderMath } from './math'
+import {
+  getCodeHighlighter,
+  getHighlightPack,
+  type HighlightPack,
+  type RequestedRendererNeeds,
+} from './renderers'
+
+export interface RenderedMarkdown extends RequestedRendererNeeds {
+  html: string
+  mathErrors: string[]
+  sourceMap: MarkdownSourceMapEntry[]
+}
 
 type AnnotatedToken = {
   checkboxEnd?: number
@@ -21,18 +32,19 @@ interface LineMapper {
   starts: number[]
 }
 
-interface RenderedMarkdown {
-  html: string
-  mathErrors: string[]
-  sourceMap: MarkdownSourceMapEntry[]
-}
-
 export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
   const mathErrors: string[] = []
+  let needsHighlight: false | HighlightPack = false
+  let needsMath = false
   // The shared instance also reads the editor's Markdown, so math stays out of it.
   const markdown = new Marked({
     breaks: false,
-    extensions: [...mathExtensions, ...createMathRenderers(mathErrors)],
+    extensions: [
+      ...mathExtensions,
+      ...createMathRenderers(mathErrors, () => {
+        needsMath = true
+      }),
+    ],
     gfm: true,
     hooks: { emStrongMask: maskInlineMath },
   })
@@ -41,8 +53,15 @@ export function renderMarkdownWithSourceMap(content: string): RenderedMarkdown {
   annotateTokens(tokens, 0, sourceMap)
 
   return {
-    html: markdown.parser(tokens, { ...markdown.defaults, renderer: createRenderer() }),
+    html: markdown.parser(tokens, {
+      ...markdown.defaults,
+      renderer: createRenderer((pack) => {
+        if (needsHighlight !== 'common') needsHighlight = pack
+      }),
+    }),
     mathErrors,
+    needsHighlight,
+    needsMath,
     sourceMap,
   }
 }
@@ -185,10 +204,11 @@ function createLineMapper(raw: string, offset: number): LineMapper {
   }
 }
 
-function createMathRenderers(errors: string[]): RendererExtension[] {
+function createMathRenderers(errors: string[], onNeedsMath: () => void): RendererExtension[] {
   function render(token: Tokens.Generic): string {
-    const { error, html } = renderMath(token as MathToken)
+    const { error, html, needsMath } = renderMath(token as MathToken)
     if (error !== undefined) errors.push(error)
+    if (needsMath) onNeedsMath()
     return html
   }
 
@@ -202,7 +222,7 @@ function createMathRenderers(errors: string[]): RendererExtension[] {
   ]
 }
 
-function createRenderer() {
+function createRenderer(onNeedsHighlight: (pack: HighlightPack) => void) {
   const baseRenderer = new marked.Renderer()
   const renderer = new marked.Renderer()
 
@@ -225,9 +245,14 @@ function createRenderer() {
     if (!language) return `<pre${attrs}><code>${escapeHtml(token.text)}</code></pre>`
 
     const escapedLanguage = escapeHtml(language)
-    const code = hljs.getLanguage(language)
-      ? hljs.highlight(token.text, { ignoreIllegals: true, language }).value
-      : escapeHtml(token.text)
+    let code = escapeHtml(token.text)
+    const pack = getHighlightPack(language)
+    const highlighter = getCodeHighlighter(pack)
+    if (!highlighter) {
+      onNeedsHighlight(pack)
+    } else if (highlighter.getLanguage(language)) {
+      code = highlighter.highlight(token.text, { ignoreIllegals: true, language }).value
+    }
     return `<pre${attrs} data-language="${escapedLanguage}"><code class="language-${escapedLanguage}">${code}</code></pre>`
   }
 

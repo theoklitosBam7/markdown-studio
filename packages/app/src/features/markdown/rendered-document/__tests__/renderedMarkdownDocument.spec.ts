@@ -1,12 +1,13 @@
 import mermaid from 'mermaid'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 
 import { createDiagramResult } from '@/__tests__/testEnvironment'
 
 import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
 import type { ExportPageSetup } from '../../types/exportSettings'
+import * as renderers from '../renderers'
 
 import {
   buildExportHtml,
@@ -34,6 +35,10 @@ const katexCss = readFileSync(
   path.resolve(process.cwd(), 'packages/app/node_modules/katex/dist/katex.min.css'),
   'utf8',
 )
+
+beforeAll(async () => {
+  await Promise.all([renderers.loadCodeHighlighter(), renderers.loadMathRenderer()])
+})
 
 afterEach(resetDiagramCacheForTests)
 
@@ -285,6 +290,39 @@ describe('Rendered Markdown Document', () => {
       expect(container.querySelector('code')?.textContent).toBe('const answer = 42')
     }
     expect(exported.querySelector('button')).toBeNull()
+  })
+
+  it('loads optional renderers when export needs them', async () => {
+    renderers.resetMarkdownRenderersForTests()
+    try {
+      const { bodyHtml } = await renderExport({
+        content: '```ts\nconst answer = 42\n```\n\n$x$',
+        title: 'Code and math',
+      })
+      const exported = document.createElement('div')
+      exported.innerHTML = bodyHtml
+
+      expect(exported.querySelector('.hljs-keyword')?.textContent).toBe('const')
+      expect(exported.querySelector('.katex')).not.toBeNull()
+    } finally {
+      await Promise.all([renderers.loadCodeHighlighter(), renderers.loadMathRenderer()])
+    }
+  })
+
+  it('fails the export when a renderer cannot load', async () => {
+    renderers.resetMarkdownRenderersForTests()
+    const load = vi.spyOn(renderers, 'loadRequestedRenderers').mockResolvedValueOnce({
+      highlight: { reason: new Error('Highlight unavailable'), status: 'rejected' },
+      math: null,
+    })
+    try {
+      await expect(
+        renderExport({ content: '```ts\nconst answer = 42\n```', title: 'Code' }),
+      ).rejects.toThrow('Highlight unavailable')
+    } finally {
+      load.mockRestore()
+      await Promise.all([renderers.loadCodeHighlighter(), renderers.loadMathRenderer()])
+    }
   })
 
   it('keeps mermaid failures local to the rendered document', async () => {

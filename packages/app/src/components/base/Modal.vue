@@ -50,26 +50,28 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div :class="['modal-overlay', { open: props.isOpen }]">
-    <div
-      ref="modal"
-      class="modal"
-      role="dialog"
-      aria-modal="true"
-      tabindex="-1"
-      :aria-labelledby="titleId"
-    >
-      <div class="modal-header">
-        <slot name="header" :title-id="titleId" />
-        <button class="modal-close" type="button" aria-label="Close dialog" @click="handleClose">
-          ×
-        </button>
-      </div>
-      <div class="modal-body">
-        <slot />
+  <Transition name="modal">
+    <div v-if="props.isOpen" class="modal-overlay open">
+      <div
+        ref="modal"
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        tabindex="-1"
+        :aria-labelledby="titleId"
+      >
+        <div class="modal-header">
+          <slot name="header" :title-id="titleId" />
+          <button class="modal-close" type="button" aria-label="Close dialog" @click="handleClose">
+            ×
+          </button>
+        </div>
+        <div class="modal-body">
+          <slot />
+        </div>
       </div>
     </div>
-  </div>
+  </Transition>
 </template>
 
 <style scoped>
@@ -81,14 +83,16 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   z-index: 100;
-  opacity: 0;
-  pointer-events: none;
   transition: opacity 0.2s;
 }
 
-.modal-overlay.open {
-  opacity: 1;
-  pointer-events: all;
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+
+.modal-leave-active {
+  pointer-events: none;
 }
 
 .modal {
@@ -101,12 +105,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: translateY(8px);
   transition: transform 0.2s;
 }
 
-.modal-overlay.open .modal {
-  transform: translateY(0);
+.modal-enter-from .modal,
+.modal-leave-to .modal {
+  transform: translateY(8px);
 }
 
 .modal:focus {
@@ -160,6 +164,10 @@ onUnmounted(() => {
     max-width: 100%;
     max-height: min(82dvh, 82vh);
     border-radius: 16px 16px 0 0;
+  }
+
+  .modal-enter-from .modal,
+  .modal-leave-to .modal {
     transform: translateY(20px);
   }
 

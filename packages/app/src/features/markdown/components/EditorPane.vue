@@ -69,6 +69,7 @@ const matchOverlayRef = useTemplateRef<InstanceType<typeof MatchOverlay>>('match
 const {
   getFirstVisibleSourceOffset,
   getLineAtOffset,
+  getLineIndexAtHeight,
   getOffsetBounds,
   lines: sourceLines,
   refresh: refreshTextLayout,
@@ -101,6 +102,16 @@ const isEditorFocused = shallowRef(false)
 const isImageDragging = shallowRef(false)
 const scrollbarWidth = shallowRef(0)
 const scrollTop = shallowRef(0)
+const viewportHeight = shallowRef(0)
+const gutterLines = computed(() => {
+  const height = viewportHeight.value
+  if (!height) return { first: 0, lines: sourceLines.value }
+
+  // Keep one extra viewport on each side so scrolling does not expose an empty gutter.
+  const first = getLineIndexAtHeight(scrollTop.value - height)
+  const last = getLineIndexAtHeight(scrollTop.value + 2 * height)
+  return { first, lines: sourceLines.value.slice(first, last + 1) }
+})
 const scrollLeft = shallowRef(0)
 const rememberedSelection = shallowRef({ end: 0, start: 0 })
 let resizeObserver: null | ResizeObserver = null
@@ -749,6 +760,7 @@ function syncEditorMetrics(): void {
     return
   }
 
+  viewportHeight.value = editor.clientHeight
   scrollbarWidth.value = Math.max(0, editor.offsetWidth - editor.clientWidth)
 }
 
@@ -863,11 +875,11 @@ watch(
         ></div>
         <ol class="editor-line-numbers" aria-hidden="true">
           <li
-            v-for="(line, index) in sourceLines"
-            :key="index"
+            v-for="(line, index) in gutterLines.lines"
+            :key="gutterLines.first + index"
             :style="{ height: `${line.height}px`, top: `${line.top - scrollTop}px` }"
           >
-            {{ index + 1 }}
+            {{ gutterLines.first + index + 1 }}
           </li>
         </ol>
         <MatchOverlay

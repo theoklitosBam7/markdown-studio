@@ -1,6 +1,6 @@
 import type { AppCommand, DesktopDocumentHandle } from '@markdown-studio/desktop-contract/types'
 
-import { computed, nextTick, onMounted, onUnmounted, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, readonly, shallowRef, watch } from 'vue'
 
 import type { ViewMode } from '@/types/editor'
 
@@ -53,13 +53,16 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
   const isExamplesModalOpen = shallowRef(false)
   const isMobile = shallowRef(false)
   const isOutlineOpen = shallowRef(false)
+  const isPreviewReady = shallowRef(false)
   const isStarted = shallowRef(false)
 
   const {
     content,
     copyContent,
+    ensureRenderersReady,
     isCopied,
     renderedHtml,
+    rendererError,
     setTheme,
     setViewMode,
     sourceMap,
@@ -67,7 +70,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     theme,
     updateContent,
     viewMode,
-  } = useMarkdownEditor()
+  } = useMarkdownEditor({ renderReady: isPreviewReady })
   const desktop = useDesktop()
   const {
     canOpenDocuments,
@@ -137,7 +140,9 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     openDocument: openDocumentFromFolder,
   })
   const sidebarTab = shallowRef<SidebarTab>('outline')
-  const { transitionTheme } = useThemeTransition()
+  const { pauseTransitionsForPaint, transitionTheme } = useThemeTransition()
+  // WebKit retains extra memory when it transitions the initial workspace layout.
+  if (desktop.value.isDesktop) pauseTransitionsForPaint()
   const {
     checkNow,
     dismiss: dismissUpdateBanner,
@@ -566,6 +571,20 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     tableInsertion.setDimensions(dimensions)
   }
 
+  function registerDesktopCommands(): void {
+    if (!isStarted.value) return
+    const onAppCommand = desktop.value?.commands?.onAppCommand
+    if (onAppCommand) {
+      removeDesktopCommandListener = onAppCommand((command: AppCommand) => {
+        void handleDesktopCommand(command).catch((error: unknown) => {
+          console.error('Failed to handle desktop app command:', error)
+        })
+      })
+    } else {
+      removeDesktopCommandListener = () => undefined
+    }
+  }
+
   async function start(): Promise<void> {
     if (typeof window === 'undefined' || isStarted.value === true) {
       return
@@ -580,18 +599,14 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       startUpdateChecks()
       syncViewport(window.innerWidth, window.innerHeight)
       await restoreWorkspaceDraft()
-      await restoreDocumentFolders()
-
-      const onAppCommand = desktop.value?.commands?.onAppCommand
-      if (onAppCommand) {
-        removeDesktopCommandListener = onAppCommand((command: AppCommand) => {
-          void handleDesktopCommand(command).catch((error: unknown) => {
-            console.error('Failed to handle desktop app command:', error)
-          })
-        })
-      } else {
-        removeDesktopCommandListener = () => undefined
-      }
+      const [folderRestore, rendererRestore] = await Promise.allSettled([
+        restoreDocumentFolders().then(registerDesktopCommands),
+        ensureRenderersReady().finally(() => {
+          isPreviewReady.value = true
+        }),
+      ])
+      if (folderRestore.status === 'rejected') throw folderRestore.reason
+      if (rendererRestore.status === 'rejected') throw rendererRestore.reason
     } catch (error) {
       window.removeEventListener('resize', handleWindowResize)
       window.removeEventListener('focus', handleWindowFocus)
@@ -778,7 +793,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       navigate: navigateFromOutline,
       toggle: toggleOutline,
     },
-    preview: { codeLineNumbers, jumpToOffset, revealSelectionInEditor },
+    preview: { codeLineNumbers, jumpToOffset, rendererError, revealSelectionInEditor },
     state: {
       activeOutlineHeadingId,
       activeSourceId,
@@ -804,6 +819,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       isHomebrewInstall: isHomebrewInstallRef,
       isMobile,
       isOutlineOpen,
+      isPreviewReady: readonly(isPreviewReady),
       isTableDimensionPickerOpen: tableInsertion.isPickerOpen,
       outlineHeadings,
       pdfExportUnavailableReason: documentExport.pdfExportUnavailableReason,

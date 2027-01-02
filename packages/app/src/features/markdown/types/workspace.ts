@@ -96,6 +96,7 @@ export interface EditorWorkspaceController {
   preview: {
     codeLineNumbers: WorkspaceLayoutPreference<boolean>
     jumpToOffset(offset: number, end?: number): Promise<void>
+    rendererError: Readonly<Ref<null | string>>
     revealSelectionInEditor(): void
   }
   state: EditorWorkspaceState
@@ -180,6 +181,7 @@ export interface EditorWorkspaceState {
   isHomebrewInstall: Readonly<Ref<boolean>>
   isMobile: ShallowRef<boolean>
   isOutlineOpen: ShallowRef<boolean>
+  isPreviewReady: Readonly<Ref<boolean>>
   isTableDimensionPickerOpen: Readonly<Ref<boolean>>
   outlineHeadings: ComputedRef<MarkdownOutlineHeading[]>
   pdfExportUnavailableReason: Readonly<Ref<string>>

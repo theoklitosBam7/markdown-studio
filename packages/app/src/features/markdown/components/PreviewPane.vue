@@ -42,6 +42,7 @@ interface Props {
   documentPath?: null | string
   html: string
   notice?: null | string
+  ready?: boolean
   sourceContent?: string
   sourceMap: MarkdownSourceMapEntry[]
   sourceNavigationEnabled?: boolean
@@ -58,6 +59,7 @@ const props = withDefaults(defineProps<Props>(), {
   commandPaletteOpen: false,
   documentPath: null,
   notice: null,
+  ready: true,
   sourceContent: '',
   sourceNavigationEnabled: true,
 })
@@ -210,18 +212,22 @@ async function copyCode(code: string, button: HTMLButtonElement): Promise<void> 
   }
 }
 
-const sanitizedHtml = computed(() =>
-  sanitizeRenderedMarkdownPreviewHtml(
+const sanitizedHtml = computed(() => {
+  if (!props.ready) return ''
+  return sanitizeRenderedMarkdownPreviewHtml(
     props.html,
     desktop.value.isDesktop ? 'desktop' : 'web',
     props.documentPath,
-  ),
-)
+  )
+})
+
+let pendingSourceOffset: null | number = null
 
 async function decoratePreview(): Promise<void> {
   await nextTick()
   hydrateSourceAnchors()
   addCodeControls()
+  if (pendingSourceOffset !== null) scrollToSourceOffset(pendingSourceOffset)
   if (previewRef.value) {
     await renderMermaidBlocks(previewRef.value, props.theme, addDiagramControl)
   }
@@ -582,7 +588,7 @@ function refreshPreview(): void {
   clearHovered()
   rememberedSelectionStart = null
   renderKey.value += 1
-  void decoratePreview()
+  if (props.ready) void decoratePreview()
 }
 
 function revealSelectionInEditor(): void {
@@ -594,6 +600,11 @@ function revealSelectionInEditor(): void {
 }
 
 function scrollToSourceOffset(offset: number): void {
+  if (!props.ready) {
+    pendingSourceOffset = offset
+    return
+  }
+  pendingSourceOffset = null
   const scrollContainer = previewScrollRef.value
   if (!scrollContainer) return
 
@@ -660,7 +671,7 @@ onMounted(() => {
     previewResizeObserver = new ResizeObserver(handleViewportResize)
     previewResizeObserver.observe(previewScrollRef.value)
   }
-  void decoratePreview()
+  if (props.ready) void decoratePreview()
 })
 
 onUnmounted(() => {
@@ -671,9 +682,9 @@ onUnmounted(() => {
   document.removeEventListener('selectionchange', handleSelectionChange)
 })
 
-// Render the preview again, with its source anchors, code controls, and diagrams, when the HTML or theme changes.
+// Render the preview again, with its source anchors, code controls, and diagrams, when the HTML, theme, or readiness changes.
 watch(
-  () => [props.html, props.theme],
+  () => [props.html, props.theme, props.ready],
   () => {
     refreshPreview()
   },

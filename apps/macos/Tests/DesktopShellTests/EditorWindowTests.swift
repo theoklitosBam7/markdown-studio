@@ -84,6 +84,42 @@ import WebKit
     try await waitFor("document.querySelector('textarea').value.startsWith('# Notes')")
   }
 
+  @Test func keepsShellHighlightingWhenAddingAnotherLanguage() async throws {
+    try await open("commands.md", "```sh\necho \"$HOME\"\n```")
+    try await waitFor("document.querySelector('.language-sh .hljs-variable')")
+
+    _ = try await run(
+      """
+      const editor = document.querySelector('textarea')
+      editor.focus()
+      editor.setSelectionRange(editor.value.length, editor.value.length)
+      await window.desktop.editing.insertText('\\n\\n```ts\\nconst answer = 42\\n```')
+      """)
+    try await waitFor("document.querySelector('.language-ts .hljs-keyword')")
+    try await waitFor("document.querySelector('.language-sh .hljs-variable')")
+  }
+
+  @Test func rendersCodeMathAndDiagramsOnDemand() async throws {
+    try await open(
+      "features.md",
+      """
+      # Features
+
+      ```ts
+      const answer = 42
+      ```
+
+      Inline math $x^2$ and a diagram:
+
+      ```mermaid
+      graph LR; Start-->End
+      ```
+      """)
+    try await waitFor("document.querySelector('.hljs-keyword')")
+    try await waitFor("document.querySelector('.katex')")
+    try await waitFor("document.querySelector('.mermaid-wrap svg')")
+  }
+
   @Test func showsTheSelectedText() async throws {
     try await open("notes.md", "MMMMMMMM")
     try await waitFor("document.querySelector('textarea').value === 'MMMMMMMM'")

@@ -32,6 +32,10 @@ const contentElement = useTemplateRef<HTMLElement>('content')
 defineExpose({ contentElement })
 
 const lines = computed(() => {
+  if (props.matches.length === 0 && !props.flashRange) {
+    return { plain: props.content.split('\n') }
+  }
+
   const nextSegments: MatchSegment[] = []
   const highlights = [
     ...props.matches.map((match, index) => ({
@@ -84,7 +88,7 @@ const lines = computed(() => {
       sourceLines[sourceLines.length - 1]?.push({ ...segment, text })
     }
   }
-  return sourceLines
+  return { highlighted: sourceLines }
 })
 </script>
 
@@ -95,22 +99,33 @@ const lines = computed(() => {
       class="match-overlay__content"
       :style="{ transform: `translate(${-scrollLeft}px, ${-scrollTop}px)` }"
     >
-      <span v-for="(segments, lineIndex) in lines" :key="lineIndex" class="match-overlay__line">
-        <template v-for="(segment, index) in segments" :key="index">
-          <mark
-            v-if="segment.highlighted"
-            :class="[
-              'match-overlay__mark',
-              {
-                'match-overlay__mark--active': segment.active,
-                'match-overlay__mark--flash': segment.flash,
-              },
-            ]"
-            >{{ segment.text }}</mark
-          >
-          <span v-else class="match-overlay__text">{{ segment.text }}</span>
-        </template>
-      </span>
+      <template v-if="lines.plain">
+        <span v-for="(line, index) in lines.plain" :key="index" class="match-overlay__line">{{
+          line
+        }}</span>
+      </template>
+      <template v-else>
+        <span
+          v-for="(segments, lineIndex) in lines.highlighted"
+          :key="lineIndex"
+          class="match-overlay__line"
+        >
+          <template v-for="(segment, index) in segments" :key="index">
+            <mark
+              v-if="segment.highlighted"
+              :class="[
+                'match-overlay__mark',
+                {
+                  'match-overlay__mark--active': segment.active,
+                  'match-overlay__mark--flash': segment.flash,
+                },
+              ]"
+              >{{ segment.text }}</mark
+            >
+            <span v-else class="match-overlay__text">{{ segment.text }}</span>
+          </template>
+        </span>
+      </template>
     </div>
   </div>
 </template>

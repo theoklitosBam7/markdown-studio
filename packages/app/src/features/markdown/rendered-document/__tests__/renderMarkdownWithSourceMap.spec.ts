@@ -1,8 +1,59 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { beforeAll, describe, expect, it } from 'vite-plus/test'
 
+import { prepareMarkdownRenderers } from '..'
+import { loadCodeHighlighter, loadMathRenderer, resetMarkdownRenderersForTests } from '../renderers'
 import { renderMarkdownWithSourceMap } from '../renderMarkdownWithSourceMap'
 
+beforeAll(async () => {
+  await Promise.all([loadCodeHighlighter(), loadMathRenderer()])
+})
+
 describe('renderMarkdownWithSourceMap', () => {
+  it('marks code highlighting and math as pending until their renderers load', async () => {
+    resetMarkdownRenderersForTests()
+    try {
+      const content = '```ts\nconst answer = 42\n```\n\n$x$'
+      const pending = renderMarkdownWithSourceMap(content)
+
+      expect(pending).toMatchObject({ needsHighlight: 'common', needsMath: true })
+      expect(pending.html).not.toContain('hljs-')
+      expect(pending.html).not.toContain('class="katex"')
+
+      await Promise.all([loadCodeHighlighter(), loadMathRenderer()])
+      const ready = renderMarkdownWithSourceMap(content)
+
+      expect(ready).toMatchObject({ needsHighlight: false, needsMath: false })
+      expect(ready.html).toContain('hljs-keyword')
+      expect(ready.html).toContain('class="katex"')
+    } finally {
+      await Promise.all([loadCodeHighlighter(), loadMathRenderer()])
+    }
+  })
+
+  it('loads only shell grammars until another language is needed', async () => {
+    resetMarkdownRenderersForTests()
+    try {
+      const shell = '```sh\necho "$HOME"\n```\n\n```console\n$ echo ok\n```'
+      const typescript = '```ts\nconst answer = 42\n```'
+      const mixed = shell + '\n\n' + typescript
+      expect(renderMarkdownWithSourceMap(mixed).needsHighlight).toBe('common')
+      expect(renderMarkdownWithSourceMap(typescript + '\n\n' + shell).needsHighlight).toBe('common')
+      await prepareMarkdownRenderers(renderMarkdownWithSourceMap(shell))
+
+      const ready = renderMarkdownWithSourceMap(shell)
+      expect(ready.html).toContain('hljs-variable')
+      expect(ready.html).toContain('hljs-meta')
+      expect(ready.needsHighlight).toBe(false)
+
+      const pending = renderMarkdownWithSourceMap(mixed)
+      expect(pending.needsHighlight).toBe('common')
+      await prepareMarkdownRenderers(pending)
+      expect(renderMarkdownWithSourceMap(mixed).html).toContain('hljs-keyword')
+    } finally {
+      await Promise.all([loadCodeHighlighter(), loadMathRenderer()])
+    }
+  })
+
   it('tracks source offsets for common markdown blocks', () => {
     const content = [
       '# Heading',

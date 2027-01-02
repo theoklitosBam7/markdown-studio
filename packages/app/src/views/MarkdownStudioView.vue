@@ -160,6 +160,7 @@ const {
   isHomebrewInstall,
   isMobile,
   isOutlineOpen,
+  isPreviewReady,
   outlineHeadings,
   pdfExportUnavailableReason,
   pwaBannerStatus,
@@ -450,9 +451,13 @@ function handleTableInsertionConfirm(): void {
                 :active-source-id="activeSourceId"
                 :code-line-numbers="workspace.preview.codeLineNumbers.preferredValue.value"
                 :command-palette-open="commandPalette.isOpen.value"
-                :notice="workspace.preview.codeLineNumbers.storageError.value"
+                :notice="
+                  workspace.preview.rendererError.value ??
+                  workspace.preview.codeLineNumbers.storageError.value
+                "
                 :document-path="currentPath"
                 :html="renderedHtml"
+                :ready="isPreviewReady"
                 :source-content="content"
                 :source-map="sourceMap"
                 :source-navigation-enabled="!isMobile && viewMode === 'split'"
