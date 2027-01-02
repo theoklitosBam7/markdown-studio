@@ -1,7 +1,8 @@
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent } from 'vue'
 
-import { mountTracked } from '@/__tests__/testEnvironment'
+import { mountTracked, restoreProperty } from '@/__tests__/testEnvironment'
 
 import { registerPwaServiceWorker, resetPwaStateForTests, usePwa } from '../usePwa'
 
@@ -24,12 +25,27 @@ function mountHarness() {
   )
 }
 
+function stubServiceWorker(container: {
+  getRegistration: () => Promise<unknown>
+  ready: Promise<unknown>
+  register: (scriptURL: string) => Promise<unknown>
+}): void {
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: container as unknown as ServiceWorkerContainer,
+  })
+}
+
 describe('usePwa', () => {
+  let originalServiceWorker: PropertyDescriptor | undefined
+
   beforeEach(() => {
     resetPwaStateForTests()
+    originalServiceWorker = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
   })
 
   afterEach(() => {
+    restoreProperty(navigator, 'serviceWorker', originalServiceWorker)
     resetPwaStateForTests()
     document.body.innerHTML = ''
     vi.restoreAllMocks()
@@ -64,37 +80,46 @@ describe('usePwa', () => {
     expect(wrapper.vm.canInstall).toBe(false)
   })
 
-  it('surfaces offline ready and refresh states from the service worker', async () => {
-    const updateMock = vi.fn(async () => undefined)
-    let callbacks:
-      | {
-          onNeedRefresh: () => void
-          onOfflineReady: () => void
-        }
-      | undefined
-
-    registerPwaServiceWorker({
-      register(options) {
-        callbacks = options
-        return updateMock
-      },
+  it('registers the service worker and reports offline readiness on first install', async () => {
+    let resolveReady!: (registration: ServiceWorkerRegistration) => void
+    const ready = new Promise<ServiceWorkerRegistration>((resolve) => {
+      resolveReady = resolve
+    })
+    const register = vi.fn(async () => ({}) as unknown as ServiceWorkerRegistration)
+    stubServiceWorker({
+      getRegistration: vi.fn(async () => undefined),
+      ready,
+      register,
     })
 
     const wrapper = mountHarness()
+    registerPwaServiceWorker()
+    await flushPromises()
 
-    expect(callbacks).toBeDefined()
-    callbacks!.onOfflineReady()
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.offlineReady).toBe(true)
-
-    expect(callbacks).toBeDefined()
-    callbacks!.onNeedRefresh()
-    await wrapper.vm.$nextTick()
-    expect(wrapper.vm.needRefresh).toBe(true)
+    expect(register).toHaveBeenCalledWith('/sw.js')
     expect(wrapper.vm.offlineReady).toBe(false)
 
-    await wrapper.vm.updateApp()
-    expect(updateMock).toHaveBeenCalledWith(true)
+    resolveReady({} as ServiceWorkerRegistration)
+    await flushPromises()
+
+    expect(wrapper.vm.offlineReady).toBe(true)
+  })
+
+  it('does not report offline readiness again when a worker is already active', async () => {
+    const registration = { active: {} } as unknown as ServiceWorkerRegistration
+    const register = vi.fn(async () => registration)
+    stubServiceWorker({
+      getRegistration: vi.fn(async () => registration),
+      ready: Promise.resolve(registration),
+      register,
+    })
+
+    const wrapper = mountHarness()
+    registerPwaServiceWorker()
+    await flushPromises()
+
+    expect(register).toHaveBeenCalledWith('/sw.js')
+    expect(wrapper.vm.offlineReady).toBe(false)
   })
 
   it('keeps install availability after the composable is remounted', async () => {

@@ -38,7 +38,7 @@
     "test:desktop": "vp run --filter @markdown-studio/desktop test:swift",
     "test:scripts": "vp test run scripts/",
     "prepare": "cypress install && simple-git-hooks",
-    "generate-pwa-assets": "pwa-assets-generator",
+    "generate-pwa-assets": "pwa-assets-generator && pwa-assets-generator -c pwa-assets.maskable.config.ts",
     "generate-desktop-icons": "node scripts/generate-desktop-icons.mjs",
     "test:e2e": "VITE_DISABLE_PWA=true vp run build:web && start-server-and-test 'vp -C apps/web preview --port 4175' http://localhost:4175 'cypress run --e2e --config baseUrl=http://localhost:4175 --browser chrome'",
     "test:e2e:dev": "start-server-and-test 'VITE_DISABLE_PWA=true vp -C apps/web dev --port 4175' http://localhost:4175 'cypress open --e2e --config baseUrl=http://localhost:4175'",

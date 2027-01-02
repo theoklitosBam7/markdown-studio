@@ -9,15 +9,13 @@
     "preview": "vp preview"
   },
   "dependencies": {
-    "@markdown-studio/app": "workspace:*",
-    "workbox-window": "^7.4.1"
+    "@markdown-studio/app": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-vue-devtools": "catalog:",
     "vite-plus": "catalog:",
     "vue-tsc": "catalog:"

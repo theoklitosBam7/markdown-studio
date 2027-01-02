@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/apps-web-node.tsbuildinfo"
+  },
+  "include": ["vite.config.ts", "build/**/*.ts"]
+}

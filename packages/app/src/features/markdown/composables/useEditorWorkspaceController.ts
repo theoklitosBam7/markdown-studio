@@ -155,15 +155,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     updateAvailable,
     updateInfo,
   } = useUpdateChecker()
-  const {
-    canInstall,
-    dismissOfflineReady,
-    dismissRefreshPrompt,
-    install,
-    needRefresh,
-    offlineReady,
-    updateApp,
-  } = usePwa()
+  const { canInstall, dismissOfflineReady, install, offlineReady } = usePwa()
   const documentExport = useDocumentExport({
     content,
     currentPath,
@@ -195,12 +187,7 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
   const bannerStatus = computed(() =>
     updateAvailable.value ? ('update-available' as const) : ('up-to-date' as const),
   )
-  const pwaBannerStatus = computed(() =>
-    needRefresh.value ? ('update-available' as const) : ('offline-ready' as const),
-  )
-  const showPwaBanner = computed(
-    () => !desktop.value.isDesktop && (needRefresh.value || offlineReady.value),
-  )
+  const showPwaBanner = computed(() => !desktop.value.isDesktop && offlineReady.value)
   const availableModes = computed<ViewMode[]>(() => {
     if (documentKind.value === 'html') return ['preview']
 
@@ -671,15 +658,6 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     editorPane.value?.focus()
   }
 
-  function dismissPwaBanner(): void {
-    if (needRefresh.value) {
-      dismissRefreshPrompt()
-      return
-    }
-
-    dismissOfflineReady()
-  }
-
   async function installApp(): Promise<void> {
     await install()
   }
@@ -823,7 +801,6 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
       isTableDimensionPickerOpen: tableInsertion.isPickerOpen,
       outlineHeadings,
       pdfExportUnavailableReason: documentExport.pdfExportUnavailableReason,
-      pwaBannerStatus,
       renderedHtml,
       showBanner,
       showPwaBanner,
@@ -843,11 +820,10 @@ export function useEditorWorkspaceController(): EditorWorkspaceController {
     },
     toolbar: {
       copy: copyContent,
-      dismissPwaBanner,
+      dismissPwaBanner: dismissOfflineReady,
       dismissUpdateBanner,
       downloadUpdate,
       install: installApp,
-      updateApp,
     },
   }
 }
