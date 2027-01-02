@@ -1,6 +1,6 @@
 {
   "name": "markdown-studio",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "Launch Markdown Studio locally in your browser from an npm package.",
   "keywords": [
     "editor",
