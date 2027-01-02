@@ -4,6 +4,10 @@
 
 A beautiful, modern Markdown editor with live preview, Mermaid diagram support, and a clean writing experience. Available as both a web app and a desktop application.
 
+<p align="center">
+  <a href="assets/promo.mp4">Watch the 8-second promo video</a>
+</p>
+
 ## What is Markdown Studio?
 
 Markdown Studio is a split-pane Markdown editor that lets you write on one side and see the rendered result instantly on the other. It supports the full CommonMark specification plus Mermaid diagrams for flowcharts, sequence diagrams, entity relationships, Gantt charts, and more.
