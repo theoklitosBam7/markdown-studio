@@ -1,4 +1,6 @@
+import { type ComponentMountingOptions, mount } from '@vue/test-utils'
 import type { RenderResult } from 'mermaid'
+import type { Component } from 'vue'
 
 interface Unmountable {
   unmount: () => void
@@ -34,6 +36,13 @@ export function dispatchPointer(element: EventTarget, type: string, options: Poi
     pointerId: options.pointerId,
   })
   element.dispatchEvent(event)
+}
+
+export function mountTracked<T extends Component>(
+  component: T,
+  options?: ComponentMountingOptions<T>,
+): ReturnType<typeof mount<T, T>> {
+  return trackMountedWrapper(mount(component, options))
 }
 
 export function restoreProperty(

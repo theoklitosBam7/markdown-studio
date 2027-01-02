@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import WorkspaceSidebarLayout from '../WorkspaceSidebarLayout.vue'
 
@@ -49,7 +50,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('gives the visible sidebar its default width and a separate gutter', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
       slots: {
         default: '<main>Editor Workspace</main>',
@@ -72,7 +73,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('lets the open sidebar width popup extend beyond its gutter without clipping', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -83,7 +84,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('keeps the panel open between its controls and dismisses it when keyboard focus leaves', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       attachTo: document.body,
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
       slots: { default: '<button>Continue editing</button>' },
@@ -109,7 +110,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('saves a sidebar drag only after the pointer moves and commits', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -132,7 +133,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('does not retain a draft after a plain click at a constrained width', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '248')
     rowWidth = 800
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -154,7 +155,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('does not save a drag that returns to its constrained starting width', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '248')
     rowWidth = 800
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -176,7 +177,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('cancels a draft and removes the closing separator from tab order', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
       slots: { default: '<main>Editor Workspace</main>' },
     })
@@ -197,7 +198,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('cleans up an active divider gesture when its kind or mode changes', async () => {
     const originalUserSelect = document.body.style.userSelect
     document.body.style.userSelect = 'text'
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
       slots: { default: '<main>Editor Workspace</main>' },
     })
@@ -228,7 +229,7 @@ describe('WorkspaceSidebarLayout', () => {
 
   it('does not hide the Editor Workspace when a narrow mobile sidebar is closed', async () => {
     rowWidth = 600
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: true, kind: 'outline', viewMode: 'editor', visible: false },
       slots: { default: '<main>Editor Workspace</main>' },
     })
@@ -243,7 +244,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('keeps reset available when the sidebar has no resize range', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '400')
     rowWidth = 800
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -260,7 +261,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('keeps mobile outline and Document Folders sizing distinct without a divider', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '400')
     rowWidth = 600
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: true, kind: 'outline', viewMode: 'editor', visible: true },
       slots: { default: '<main>Editor Workspace</main>', sidebar: '<nav>Mobile sidebar</nav>' },
     })
@@ -284,7 +285,7 @@ describe('WorkspaceSidebarLayout', () => {
   it('keeps landscape mobile above 700 pixels in the baseline row presentation', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '400')
     rowWidth = 800
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: true, kind: 'outline', viewMode: 'editor', visible: true },
       slots: { default: '<main>Editor Workspace</main>', sidebar: '<nav>Mobile outline</nav>' },
     })
@@ -302,7 +303,7 @@ describe('WorkspaceSidebarLayout', () => {
   })
 
   it('clamps a valid numeric width to the current sidebar maximum', async () => {
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -320,7 +321,7 @@ describe('WorkspaceSidebarLayout', () => {
 
   it('restores a saved sidebar width after a temporary narrow-row clamp', async () => {
     window.localStorage.setItem('markdown-studio:workspace-sidebar-width', '400')
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()
@@ -347,7 +348,7 @@ describe('WorkspaceSidebarLayout', () => {
 
   it('keeps a 200 pixel sidebar when the split-mode budget is below its minimum', async () => {
     rowWidth = 800
-    const wrapper = mount(WorkspaceSidebarLayout, {
+    const wrapper = mountTracked(WorkspaceSidebarLayout, {
       props: { isMobile: false, kind: 'outline', viewMode: 'split', visible: true },
     })
     await nextTick()

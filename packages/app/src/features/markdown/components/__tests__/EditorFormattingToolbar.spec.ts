@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import EditorFormattingToolbar from '../EditorFormattingToolbar.vue'
 
 describe('EditorFormattingToolbar', () => {
   it('shows accessible controls for common Markdown formatting', () => {
-    const wrapper = mount(EditorFormattingToolbar)
+    const wrapper = mountTracked(EditorFormattingToolbar)
 
     expect(wrapper.get('[aria-label="Editor formatting"]').isVisible()).toBe(true)
     expect(wrapper.get('button[aria-label="Undo"]').isVisible()).toBe(true)
@@ -22,7 +23,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('reflects active formatting and the current heading level', async () => {
-    const wrapper = mount(EditorFormattingToolbar, {
+    const wrapper = mountTracked(EditorFormattingToolbar, {
       props: {
         activeStyles: ['bold', 'bullet-list'],
         headingLevel: 2,
@@ -42,7 +43,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('offers common block formatting inline', async () => {
-    const wrapper = mount(EditorFormattingToolbar)
+    const wrapper = mountTracked(EditorFormattingToolbar)
     await wrapper.get('button[title="Numbered list"]').trigger('click')
 
     expect(wrapper.emitted('format')).toEqual([[{ style: 'numbered-list', type: 'block' }]])
@@ -50,7 +51,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('reflects active formatting in the More formatting menu', async () => {
-    const wrapper = mount(EditorFormattingToolbar, {
+    const wrapper = mountTracked(EditorFormattingToolbar, {
       props: { activeStyles: ['blockquote'] },
     })
 
@@ -64,7 +65,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('emits formatting commands from toolbar controls', async () => {
-    const wrapper = mount(EditorFormattingToolbar)
+    const wrapper = mountTracked(EditorFormattingToolbar)
 
     await wrapper.get('button[aria-label="Bold"]').trigger('click')
     await wrapper.get('button[aria-label="Undo"]').trigger('click')
@@ -78,7 +79,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('emits heading and block formatting commands', async () => {
-    const wrapper = mount(EditorFormattingToolbar)
+    const wrapper = mountTracked(EditorFormattingToolbar)
 
     await wrapper.get('select[aria-label="Set heading level"]').setValue('2')
     await wrapper.get('button[aria-label="More formatting"]').trigger('click')
@@ -102,7 +103,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('closes the More formatting menu on Escape and restores focus', async () => {
-    const wrapper = mount(EditorFormattingToolbar, { attachTo: document.body })
+    const wrapper = mountTracked(EditorFormattingToolbar, { attachTo: document.body })
     const trigger = wrapper.get('button[aria-label="More formatting"]')
 
     await trigger.trigger('click')
@@ -118,7 +119,7 @@ describe('EditorFormattingToolbar', () => {
   })
 
   it('closes the More formatting menu when clicking outside it', async () => {
-    const wrapper = mount(EditorFormattingToolbar, { attachTo: document.body })
+    const wrapper = mountTracked(EditorFormattingToolbar, { attachTo: document.body })
 
     await wrapper.get('button[aria-label="More formatting"]').trigger('click')
     expect(wrapper.get('.editor-formatting-toolbar__menu').isVisible()).toBe(true)

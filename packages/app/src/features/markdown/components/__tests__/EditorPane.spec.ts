@@ -1,14 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { marked } from 'marked'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 
 import type { AppWindow } from '@/browser-window'
-import {
-  restoreProperty,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
-} from '@/__tests__/testEnvironment'
+import { mountTracked, restoreProperty } from '@/__tests__/testEnvironment'
 
 import EditorPane from '../EditorPane.vue'
 
@@ -16,28 +12,26 @@ const originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execComma
 const originalRangeRect = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect')
 
 function mountEditorPane(overrides: Record<string, unknown> = {}) {
-  const wrapper = trackMountedWrapper(
-    mount(EditorPane, {
-      attachTo: document.body,
-      props: {
-        content: 'line 1\nline 2\nline 3\nline 4\nline 5\nline 6',
-        findState: {
-          activeMatchIndex: -1,
-          isOpen: false,
-          matchCase: false,
-          matchCount: 0,
-          matches: [],
-          query: '',
-          replaceText: '',
-          showReplace: false,
-        },
-        'onUpdate:content': (content: string) => {
-          void wrapper.setProps({ content })
-        },
-        ...overrides,
+  const wrapper = mountTracked(EditorPane, {
+    attachTo: document.body,
+    props: {
+      content: 'line 1\nline 2\nline 3\nline 4\nline 5\nline 6',
+      findState: {
+        activeMatchIndex: -1,
+        isOpen: false,
+        matchCase: false,
+        matchCount: 0,
+        matches: [],
+        query: '',
+        replaceText: '',
+        showReplace: false,
       },
-    }),
-  )
+      'onUpdate:content': (content: string) => {
+        void wrapper.setProps({ content })
+      },
+      ...overrides,
+    },
+  })
   return wrapper
 }
 
@@ -72,7 +66,6 @@ describe('EditorPane', () => {
     window.getComputedStyle = originalGetComputedStyle
     appWindow.desktop = originalDesktop
     vi.restoreAllMocks()
-    unmountTrackedWrappers()
   })
 
   it('replaces a selection with an indented diagram and selects its first label', async () => {

@@ -1,9 +1,8 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 
 import type { Shortcut } from '../../types/shortcuts'
 
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import ShortcutsHelp from '../ShortcutsHelp.vue'
 
@@ -23,22 +22,16 @@ const shortcuts: Shortcut[] = [
 ]
 
 function mountShortcutsHelp(overrides: Record<string, unknown> = {}) {
-  return trackMountedWrapper(
-    mount(ShortcutsHelp, {
-      props: {
-        isOpen: true,
-        shortcuts,
-        ...overrides,
-      },
-    }),
-  )
+  return mountTracked(ShortcutsHelp, {
+    props: {
+      isOpen: true,
+      shortcuts,
+      ...overrides,
+    },
+  })
 }
 
 describe('ShortcutsHelp', () => {
-  afterEach(() => {
-    unmountTrackedWrappers()
-  })
-
   it('renders shortcuts grouped by their group', () => {
     const wrapper = mountShortcutsHelp()
 

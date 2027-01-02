@@ -1,18 +1,15 @@
-import type { VueWrapper } from '@vue/test-utils'
-
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { nextTick } from 'vue'
 
-import Toolbar from '../Toolbar.vue'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
-const wrappers: VueWrapper[] = []
+import Toolbar from '../Toolbar.vue'
 
 function mountToolbar(overrides: Record<string, unknown> = {}) {
   const container = document.createElement('div')
   document.body.appendChild(container)
 
-  const wrapper = mount(Toolbar, {
+  return mountTracked(Toolbar, {
     attachTo: container,
     props: {
       availableModes: ['editor', 'split', 'preview'],
@@ -25,18 +22,10 @@ function mountToolbar(overrides: Record<string, unknown> = {}) {
       ...overrides,
     },
   })
-
-  wrappers.push(wrapper)
-
-  return wrapper
 }
 
 describe('Toolbar', () => {
   afterEach(async () => {
-    for (const wrapper of wrappers) {
-      wrapper.unmount()
-    }
-    wrappers.length = 0
     await nextTick()
     document.body.innerHTML = ''
   })

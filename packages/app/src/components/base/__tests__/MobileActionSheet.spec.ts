@@ -1,13 +1,13 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { nextTick } from 'vue'
 import { FileText, FolderOpen, Save, Trash2 } from '@lucide/vue'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import MobileActionSheet from '../MobileActionSheet.vue'
 
 describe('MobileActionSheet', () => {
   let container: HTMLDivElement
-  const mountedSheets: { unmount: () => void }[] = []
 
   beforeEach(() => {
     container = document.createElement('div')
@@ -15,15 +15,11 @@ describe('MobileActionSheet', () => {
   })
 
   afterEach(() => {
-    for (const wrapper of mountedSheets.splice(0)) {
-      wrapper.unmount()
-    }
-
     document.body.innerHTML = ''
   })
 
   function mountSheet(overrides: Record<string, unknown> = {}) {
-    const wrapper = mount(MobileActionSheet, {
+    const wrapper = mountTracked(MobileActionSheet, {
       attachTo: container,
       props: {
         groups: [
@@ -45,7 +41,6 @@ describe('MobileActionSheet', () => {
       },
     })
 
-    mountedSheets.push(wrapper)
     return wrapper
   }
 

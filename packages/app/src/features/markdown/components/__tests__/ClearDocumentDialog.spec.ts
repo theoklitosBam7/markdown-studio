@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import ClearDocumentDialog from '../ClearDocumentDialog.vue'
 
 describe('ClearDocumentDialog', () => {
   it('emits cancel and confirm from its actions', async () => {
-    const wrapper = mount(ClearDocumentDialog, {
+    const wrapper = mountTracked(ClearDocumentDialog, {
       attachTo: document.body,
       props: { isOpen: true },
     })

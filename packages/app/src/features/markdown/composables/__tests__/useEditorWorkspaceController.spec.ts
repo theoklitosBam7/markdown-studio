@@ -4,7 +4,7 @@ import type {
   DesktopWorkspaceDraft,
 } from '@markdown-studio/desktop-contract/types'
 
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -16,11 +16,7 @@ import type {
   PreviewPaneAdapter,
 } from '@/features/markdown/types'
 
-import {
-  captureVueWarning,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
-} from '@/__tests__/testEnvironment'
+import { captureVueWarning, mountTracked } from '@/__tests__/testEnvironment'
 import { resetPwaStateForTests } from '@/composables/usePwa'
 
 import * as renderedDocument from '../../rendered-document'
@@ -96,7 +92,7 @@ async function mountWorkspace() {
   await router.push('/')
   await router.isReady()
 
-  const wrapper = mount(Harness, {
+  const wrapper = mountTracked(Harness, {
     global: {
       plugins: [router],
     },
@@ -129,7 +125,6 @@ describe('useEditorWorkspaceController', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     resetBrowserDocumentSessionForTests()
     resetPwaStateForTests()
     appWindow.desktop = originalDesktop
@@ -141,8 +136,7 @@ describe('useEditorWorkspaceController', () => {
   it('pauses transitions only through the first desktop paint', async () => {
     vi.useFakeTimers()
     appWindow.desktop = createDesktopApi()
-    const { wrapper } = await mountWorkspace()
-    trackMountedWrapper(wrapper)
+    await mountWorkspace()
 
     const classes = document.documentElement.classList
     expect(classes.contains('theme-transitioning')).toBe(true)
@@ -173,8 +167,7 @@ describe('useEditorWorkspaceController', () => {
     appWindow.desktop = createDesktopApi()
     appWindow.desktop.documents.restoreWorkspaceDraft = restoreWorkspaceDraft
 
-    const { workspace, wrapper } = await mountWorkspace()
-    trackMountedWrapper(wrapper)
+    const { workspace } = await mountWorkspace()
 
     expect(workspace.state.isPreviewReady.value).toBe(false)
 
@@ -196,8 +189,7 @@ describe('useEditorWorkspaceController', () => {
         }),
     )
 
-    const { workspace, wrapper } = await mountWorkspace()
-    trackMountedWrapper(wrapper)
+    const { workspace } = await mountWorkspace()
     await flushPromises()
     try {
       expect(workspace.state.isPreviewReady.value).toBe(false)
@@ -235,8 +227,7 @@ describe('useEditorWorkspaceController', () => {
     }
     appWindow.desktop = api
 
-    const { workspace, wrapper } = await mountWorkspace()
-    trackMountedWrapper(wrapper)
+    const { workspace } = await mountWorkspace()
 
     await vi.waitFor(() => expect(workspace.state.isPreviewReady.value).toBe(true))
     expect(workspace.state.content.value).toBe('# Plain document')
@@ -891,8 +882,7 @@ describe('useEditorWorkspaceController', () => {
     'keeps the open Export settings when the desktop menu sends %s',
     async (command) => {
       appWindow.desktop = createDesktopApi()
-      const { workspace, wrapper } = await mountWorkspace()
-      trackMountedWrapper(wrapper)
+      const { workspace } = await mountWorkspace()
       await flushPromises()
       await workspace.export.pdf()
       workspace.export.setTitle('Typed title')
@@ -912,8 +902,7 @@ describe('useEditorWorkspaceController', () => {
     async (format) => {
       appWindow.desktop = createDesktopApi()
       const { exportHtml, exportPdf } = appWindow.desktop.exports
-      const { workspace, wrapper } = await mountWorkspace()
-      trackMountedWrapper(wrapper)
+      const { workspace } = await mountWorkspace()
       await flushPromises()
       workspace.editor.updateContent('# Notes')
 

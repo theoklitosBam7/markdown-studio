@@ -1,7 +1,6 @@
-import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import { DEFAULT_EXPORT_PRESENTATION } from '../../types/exportSettings'
 import type { ExportPageSetup, ExportPresentation, ExportSession } from '../../types/exportSettings'
@@ -25,32 +24,28 @@ interface DialogOptions {
 }
 
 function mountDialog(options: DialogOptions = {}) {
-  return trackMountedWrapper(
-    mount(ExportSettingsDialog, {
-      attachTo: document.body,
-      props: {
-        headerFooterUnavailableReason: options.headerFooterUnavailableReason ?? '',
-        isDesktop: options.isDesktop ?? true,
-        pageSetup: { ...LETTER, ...options.pageSetup },
-        persistenceError: options.persistenceError ?? null,
-        presentation: { ...DEFAULT_EXPORT_PRESENTATION, ...options.presentation },
-        session: {
-          diagnostics: [],
-          errorMessage: null,
-          format: 'pdf',
-          hasContentsHeadings: true,
-          status: 'ready',
-          title: 'notes',
-          ...options.session,
-        },
+  return mountTracked(ExportSettingsDialog, {
+    attachTo: document.body,
+    props: {
+      headerFooterUnavailableReason: options.headerFooterUnavailableReason ?? '',
+      isDesktop: options.isDesktop ?? true,
+      pageSetup: { ...LETTER, ...options.pageSetup },
+      persistenceError: options.persistenceError ?? null,
+      presentation: { ...DEFAULT_EXPORT_PRESENTATION, ...options.presentation },
+      session: {
+        diagnostics: [],
+        errorMessage: null,
+        format: 'pdf',
+        hasContentsHeadings: true,
+        status: 'ready',
+        title: 'notes',
+        ...options.session,
       },
-    }),
-  )
+    },
+  })
 }
 
 describe('ExportSettingsDialog', () => {
-  afterEach(unmountTrackedWrappers)
-
   it('offers page setup for PDF Export with the last selected values', () => {
     const wrapper = mountDialog({ pageSetup: { marginVerticalMm: 20, orientation: 'landscape' } })
     const paperSize = wrapper.get<HTMLSelectElement>('[name="paperSize"]')

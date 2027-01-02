@@ -1,8 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vite-plus/test'
 
-import { dispatchPointer } from '@/__tests__/testEnvironment'
+import { dispatchPointer, mountTracked } from '@/__tests__/testEnvironment'
 
 import WorkspaceResizeDivider from '../WorkspaceResizeDivider.vue'
 
@@ -19,7 +18,7 @@ const defaultProps = {
 
 describe('WorkspaceResizeDivider', () => {
   it('renders a named vertical separator with its current accessible value', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]')
 
     expect(separator.attributes()).toMatchObject({
@@ -41,7 +40,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('emits start, total displacement, and commit for an adjusted primary pointer', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element
 
     dispatchPointer(separator, 'pointerdown', { clientX: 100, pointerId: 7 })
@@ -58,7 +57,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('shows an explicit dragging state only while the gesture is active', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]')
 
     dispatchPointer(separator.element, 'pointerdown', { clientX: 100, pointerId: 69 })
@@ -72,7 +71,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('emits zero displacement when the pointer returns to its start', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element
 
     dispatchPointer(separator, 'pointerdown', { clientX: 100, pointerId: 70 })
@@ -85,7 +84,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('does not commit a click or accept secondary and unrelated pointers', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element
 
     dispatchPointer(separator, 'pointerdown', {
@@ -107,7 +106,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('releases capture on pointer cancellation without duplicate lost-capture cancellation', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element as HTMLElement & {
       releasePointerCapture: (pointerId: number) => void
       setPointerCapture: (pointerId: number) => void
@@ -128,7 +127,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('keeps a completed gesture committed after pointer capture is lost', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element as HTMLElement & {
       releasePointerCapture: (pointerId: number) => void
       setPointerCapture: (pointerId: number) => void
@@ -157,7 +156,7 @@ describe('WorkspaceResizeDivider', () => {
     const previousUserSelect = document.body.style.userSelect
     document.body.style.cursor = 'crosshair'
     document.body.style.userSelect = 'text'
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element
 
     dispatchPointer(separator, 'pointerdown', { clientX: 80, pointerId: 12 })
@@ -179,7 +178,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('disables keyboard resizing but keeps double-click reset available', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, {
+    const wrapper = mountTracked(WorkspaceResizeDivider, {
       props: { ...defaultProps, disabled: true },
     })
     const separator = wrapper.get('[role="separator"]')
@@ -195,7 +194,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('releases pointer capture when Escape cancels a gesture', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element as HTMLElement & {
       releasePointerCapture: (pointerId: number) => void
       setPointerCapture: (pointerId: number) => void
@@ -214,7 +213,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('cancels an unfocused drag on window Escape without duplicate lost-capture cancellation', () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element as HTMLElement & {
       releasePointerCapture: (pointerId: number) => void
       setPointerCapture: (pointerId: number) => void
@@ -235,7 +234,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('releases capture on blur, disable, and unmount without duplicate cancellation', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]').element as HTMLElement & {
       releasePointerCapture: (pointerId: number) => void
       setPointerCapture: (pointerId: number) => void
@@ -260,7 +259,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('cancels on Escape, window blur, disable, and unmount', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]')
 
     dispatchPointer(separator.element, 'pointerdown', { clientX: 90, pointerId: 14 })
@@ -278,7 +277,7 @@ describe('WorkspaceResizeDivider', () => {
   })
 
   it('emits bounded keyboard adjustment intents', async () => {
-    const wrapper = mount(WorkspaceResizeDivider, { props: defaultProps })
+    const wrapper = mountTracked(WorkspaceResizeDivider, { props: defaultProps })
     const separator = wrapper.get('[role="separator"]')
 
     await separator.trigger('keydown', { key: 'ArrowLeft' })

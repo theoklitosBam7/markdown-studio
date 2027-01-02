@@ -1,13 +1,8 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-import {
-  restoreProperty,
-  trackMountedWrapper,
-  unmountTrackedWrappers,
-} from '@/__tests__/testEnvironment'
+import { mountTracked, restoreProperty } from '@/__tests__/testEnvironment'
 
 import MarkdownExportPrintView from '../MarkdownExportPrintView.vue'
 
@@ -23,6 +18,20 @@ function createRouterForTest() {
 // jsdom has no font loading interface.
 const fontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts')
 
+async function openPrintView(jobId: string, payload: Record<string, unknown>) {
+  const router = createRouterForTest()
+  const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined)
+  const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+  window.localStorage.setItem(`${PRINT_JOB_KEY}${jobId}`, JSON.stringify(payload))
+  await router.push(`/export/print?job=${jobId}`)
+  await router.isReady()
+
+  const wrapper = mountTracked(RouterView, { global: { plugins: [router] } })
+  await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
+
+  return { closeSpy, wrapper }
+}
+
 function stubFonts(ready: Promise<void>): void {
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } })
 }
@@ -35,7 +44,6 @@ describe('MarkdownExportPrintView', () => {
   })
 
   afterEach(() => {
-    unmountTrackedWrappers()
     restoreProperty(document, 'fonts', fontsDescriptor)
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -74,7 +82,7 @@ describe('MarkdownExportPrintView', () => {
     await router.push('/export/print?job=job-2')
     await router.isReady()
 
-    const wrapper = trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+    const wrapper = mountTracked(RouterView, { global: { plugins: [router] } })
     await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
 
     expect(
@@ -101,7 +109,7 @@ describe('MarkdownExportPrintView', () => {
     await router.push('/export/print?job=job-3')
     await router.isReady()
 
-    const wrapper = trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+    const wrapper = mountTracked(RouterView, { global: { plugins: [router] } })
     await vi.waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1))
 
     const css = wrapper.get('style').text()
@@ -123,7 +131,7 @@ describe('MarkdownExportPrintView', () => {
     vi.useFakeTimers()
     await router.push('/export/print?job=job-4')
     await router.isReady()
-    trackMountedWrapper(mount(RouterView, { global: { plugins: [router] } }))
+    mountTracked(RouterView, { global: { plugins: [router] } })
 
     await vi.advanceTimersByTimeAsync(60_000)
     expect(printSpy).not.toHaveBeenCalled()
@@ -157,13 +165,11 @@ describe('MarkdownExportPrintView', () => {
       template: '<RouterView />',
     })
 
-    trackMountedWrapper(
-      mount(Root, {
-        global: {
-          plugins: [router],
-        },
-      }),
-    )
+    mountTracked(Root, {
+      global: {
+        plugins: [router],
+      },
+    })
 
     await nextTick()
     await nextTick()
@@ -174,5 +180,28 @@ describe('MarkdownExportPrintView', () => {
 
     expect(completeSpy).toHaveBeenCalled()
     expect(printSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the window when the print dialog finishes', async () => {
+    const { closeSpy } = await openPrintView('job-5', {
+      bodyHtml: '<p>Body</p>',
+      title: 'Export',
+    })
+
+    window.dispatchEvent(new Event('afterprint'))
+
+    expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes the afterprint listener when the view unmounts', async () => {
+    const { closeSpy, wrapper } = await openPrintView('job-6', {
+      bodyHtml: '<p>Body</p>',
+      title: 'Export',
+    })
+
+    wrapper.unmount()
+    window.dispatchEvent(new Event('afterprint'))
+
+    expect(closeSpy).not.toHaveBeenCalled()
   })
 })

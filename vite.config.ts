@@ -109,7 +109,9 @@ export default defineConfig({
             {
               paths: [
                 {
-                  importNames: ['enableAutoUnmount'],
+                  importNames: ['enableAutoUnmount', 'mount'],
+                  message:
+                    "Use mountTracked from '@/__tests__/testEnvironment' so mounted components unmount after each test.",
                   name: '@vue/test-utils',
                 },
               ],

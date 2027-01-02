@@ -1,5 +1,6 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import WorkspaceRail from '../WorkspaceRail.vue'
 
@@ -9,7 +10,7 @@ describe('WorkspaceRail', () => {
   })
 
   it('keeps only secondary actions in the labeled document actions menu', async () => {
-    const wrapper = mount(WorkspaceRail, {
+    const wrapper = mountTracked(WorkspaceRail, {
       props: {
         canExportPdf: false,
         canOpenDocuments: true,
@@ -42,7 +43,7 @@ describe('WorkspaceRail', () => {
   })
 
   it('forwards remaining document actions from the rail menu', async () => {
-    const wrapper = mount(WorkspaceRail, {
+    const wrapper = mountTracked(WorkspaceRail, {
       props: {
         isCopied: false,
         isOutlineOpen: false,
@@ -67,7 +68,7 @@ describe('WorkspaceRail', () => {
   })
 
   it('closes the action menu when Escape is pressed', async () => {
-    const wrapper = mount(WorkspaceRail, {
+    const wrapper = mountTracked(WorkspaceRail, {
       props: {
         isOutlineOpen: false,
       },
@@ -85,7 +86,7 @@ describe('WorkspaceRail', () => {
   })
 
   it('closes the actions menu on Escape from the trigger and restores focus', async () => {
-    const wrapper = mount(WorkspaceRail, {
+    const wrapper = mountTracked(WorkspaceRail, {
       attachTo: document.body,
       props: { isOutlineOpen: false },
     })
@@ -107,7 +108,7 @@ describe('WorkspaceRail', () => {
   it('keeps Outline and Find actions available', async () => {
     const toggleOutline = vi.fn()
     const find = vi.fn()
-    const wrapper = mount(WorkspaceRail, {
+    const wrapper = mountTracked(WorkspaceRail, {
       attrs: {
         onFind: find,
         onToggleOutline: toggleOutline,

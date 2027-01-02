@@ -44,11 +44,6 @@ onMounted(async () => {
   title.value = payload.title
   document.title = `${payload.title} - Print`
 
-  const handleAfterPrint = () => {
-    cleanup()
-    window.close()
-  }
-
   window.addEventListener('afterprint', handleAfterPrint, { once: true })
 
   await nextTick()
@@ -62,6 +57,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('afterprint', handleAfterPrint)
   cleanup()
 })
 
@@ -70,6 +66,11 @@ function cleanup(): void {
 
   cleanupPrintJob(jobId)
   cleanedUp = true
+}
+
+function handleAfterPrint(): void {
+  cleanup()
+  window.close()
 }
 
 /**

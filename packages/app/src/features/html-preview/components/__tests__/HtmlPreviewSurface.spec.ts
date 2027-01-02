@@ -1,8 +1,8 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import type { AppWindow } from '@/browser-window'
-import { trackMountedWrapper, unmountTrackedWrappers } from '@/__tests__/testEnvironment'
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import HtmlPreviewSurface from '../HtmlPreviewSurface.vue'
 
@@ -18,17 +18,13 @@ const secondGrant = {
 const requestAssetGrant = vi.fn()
 const releaseAssetGrant = vi.fn()
 
-afterEach(unmountTrackedWrappers)
-
-function mountSurface(): ReturnType<typeof mount> {
-  return trackMountedWrapper(
-    mount(HtmlPreviewSurface, {
-      props: {
-        content: '<link rel="stylesheet" href="site.css">',
-        documentPath: '/reports/first.html',
-      },
-    }),
-  )
+function mountSurface(): ReturnType<typeof mountTracked> {
+  return mountTracked(HtmlPreviewSurface, {
+    props: {
+      content: '<link rel="stylesheet" href="site.css">',
+      documentPath: '/reports/first.html',
+    },
+  })
 }
 
 describe('HtmlPreviewSurface script opt-in', () => {
@@ -64,14 +60,12 @@ describe('HtmlPreviewSurface script opt-in', () => {
   })
 
   it('shows the enabled state and prepares a script-enabled preview', async () => {
-    const wrapper = trackMountedWrapper(
-      mount(HtmlPreviewSurface, {
-        props: {
-          content: '<script>document.body.dataset.scriptRan = "yes"</script>',
-          documentPath: '/reports/first.html',
-        },
-      }),
-    )
+    const wrapper = mountTracked(HtmlPreviewSurface, {
+      props: {
+        content: '<script>document.body.dataset.scriptRan = "yes"</script>',
+        documentPath: '/reports/first.html',
+      },
+    })
     const toggle = wrapper.get('button')
 
     await toggle.trigger('click')

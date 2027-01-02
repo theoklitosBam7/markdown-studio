@@ -1,5 +1,6 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import { TABLE_DIMENSION_BOUNDS } from '../../utils/tableDimensions'
 import TableDimensionPicker from '../TableDimensionPicker.vue'
@@ -8,7 +9,7 @@ function mountPicker(props: Record<string, unknown> = {}) {
   const container = document.createElement('div')
   document.body.appendChild(container)
 
-  return mount(TableDimensionPicker, {
+  return mountTracked(TableDimensionPicker, {
     attachTo: container,
     props: {
       columns: 3,

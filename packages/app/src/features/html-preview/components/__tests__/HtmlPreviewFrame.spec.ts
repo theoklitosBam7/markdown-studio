@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import HtmlPreviewFrame from '../HtmlPreviewFrame.vue'
 
 describe('HtmlPreviewFrame', () => {
   it('renders prepared HTML in a sandbox with no extra permissions', () => {
-    const wrapper = mount(HtmlPreviewFrame, {
+    const wrapper = mountTracked(HtmlPreviewFrame, {
       props: {
         preview: {
           sandbox: '',
@@ -24,7 +25,7 @@ describe('HtmlPreviewFrame', () => {
   })
 
   it('recreates the frame when sandbox permissions change', async () => {
-    const wrapper = mount(HtmlPreviewFrame, {
+    const wrapper = mountTracked(HtmlPreviewFrame, {
       props: {
         preview: { sandbox: '', srcdoc: '<p>Ready</p>' },
       },
@@ -42,7 +43,7 @@ describe('HtmlPreviewFrame', () => {
   })
 
   it('replaces the rendered document when the preview changes', async () => {
-    const wrapper = mount(HtmlPreviewFrame, {
+    const wrapper = mountTracked(HtmlPreviewFrame, {
       props: {
         preview: { sandbox: '', srcdoc: '<p>First</p>' },
       },

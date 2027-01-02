@@ -1,11 +1,12 @@
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vite-plus/test'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import WorkspaceWidthControl from '../WorkspaceWidthControl.vue'
 
 describe('WorkspaceWidthControl', () => {
   it('closes on document Escape and restores focus to the trigger', async () => {
-    const wrapper = mount(WorkspaceWidthControl, {
+    const wrapper = mountTracked(WorkspaceWidthControl, {
       attachTo: document.body,
       props: {
         disabled: false,

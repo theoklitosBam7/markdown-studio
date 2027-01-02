@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { mountTracked } from '@/__tests__/testEnvironment'
 
 import App from '../App.vue'
 import MarkdownStudioView from '../views/MarkdownStudioView.vue'
@@ -27,7 +28,7 @@ describe('App', () => {
 
     await router.push('/')
 
-    const wrapper = mount(App, {
+    const wrapper = mountTracked(App, {
       global: {
         plugins: [router],
       },
