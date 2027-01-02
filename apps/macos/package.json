@@ -1,6 +1,6 @@
 {
   "name": "@markdown-studio/desktop",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "private": true,
   "description": "Markdown Studio for macOS in Swift and the system WebKit.",
   "license": "MIT",
