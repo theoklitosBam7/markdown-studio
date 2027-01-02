@@ -45,7 +45,7 @@ Install Markdown Studio as a standalone desktop app:
 
 - **Offline support.** Service worker caches the app for use without internet
 - **Auto-save drafts.** Unsaved work persists to browser storage
-- **Automatic updates.** New versions deploy automatically; a banner notifies you when an update is available
+- **Updates without interruption.** A new version downloads in the background and starts after you close every open Markdown Studio tab
 - **Native feel.** Runs in its own window, separate from the browser
 
 ### Run Locally via NPX (Offline option)
@@ -196,7 +196,7 @@ intentionally want to remove labels that are absent from `.github/labels.yml`.
 - **Responsive design.** Works on desktop and mobile devices
 - **Keyboard shortcuts.** Efficient editing with familiar shortcuts
 - **Scroll synchronization.** Source map tracking enables editor-preview sync
-- **Service worker.** Offline caching and automatic update detection in the web app
+- **Service worker.** Offline caching and background updates in the web app
 
 ## Usage
 

@@ -1115,6 +1115,14 @@ export default defineConfig({
           root: workspaceRoot,
         },
       },
+      {
+        test: {
+          environment: 'node',
+          include: ['build/__tests__/**/*.spec.ts', 'worker/__tests__/**/*.spec.ts'],
+          name: 'web',
+          root: packageRoot('./apps/web'),
+        },
+      },
     ],
   },
 })

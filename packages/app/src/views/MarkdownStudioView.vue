@@ -163,7 +163,6 @@ const {
   isPreviewReady,
   outlineHeadings,
   pdfExportUnavailableReason,
-  pwaBannerStatus,
   renderedHtml,
   showBanner,
   showPwaBanner,
@@ -384,12 +383,7 @@ function handleTableInsertionConfirm(): void {
       </Transition>
 
       <Transition name="banner-slide">
-        <PwaBanner
-          v-if="showPwaBanner"
-          :status="pwaBannerStatus"
-          @dismiss="workspace.toolbar.dismissPwaBanner"
-          @refresh="workspace.toolbar.updateApp"
-        />
+        <PwaBanner v-if="showPwaBanner" @dismiss="workspace.toolbar.dismissPwaBanner" />
       </Transition>
 
       <main id="workspace-main" tabindex="-1" class="main-content">

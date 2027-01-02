@@ -1,13 +1,6 @@
 <script setup lang="ts">
-interface Props {
-  status: 'offline-ready' | 'update-available'
-}
-
-defineProps<Props>()
-
 const emit = defineEmits<{
   dismiss: []
-  refresh: []
 }>()
 </script>
 
@@ -22,36 +15,16 @@ const emit = defineEmits<{
         stroke-width="1.5"
         aria-hidden="true"
       >
-        <path v-if="status === 'update-available'" d="M8 2.5v6M5.5 6 8 8.5 10.5 6M3 11.5h10" />
-        <path v-else d="M3.5 8 6.5 11l6-6.5" />
+        <path d="M3.5 8 6.5 11l6-6.5" />
       </svg>
 
-      <span class="pwa-banner__text">
-        {{
-          status === 'update-available'
-            ? 'A new web version is ready.'
-            : 'Markdown Studio is ready to work offline.'
-        }}
-      </span>
-
-      <button
-        v-if="status === 'update-available'"
-        class="pwa-banner__action"
-        type="button"
-        @click="emit('refresh')"
-      >
-        Refresh
-      </button>
+      <span class="pwa-banner__text">Markdown Studio is ready to work offline.</span>
     </div>
 
     <button
       class="pwa-banner__close"
       type="button"
-      :aria-label="
-        status === 'update-available'
-          ? 'Dismiss web app update notification'
-          : 'Dismiss offline ready notification'
-      "
+      aria-label="Dismiss offline ready notification"
       @click="emit('dismiss')"
     >
       <svg
@@ -97,23 +70,6 @@ const emit = defineEmits<{
   color: var(--accent);
 }
 
-.pwa-banner__action {
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 5px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: var(--font-size-ui-caption);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.pwa-banner__action:hover {
-  opacity: 0.85;
-}
-
-.pwa-banner__action:focus-visible,
 .pwa-banner__close:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

@@ -12,8 +12,6 @@ export interface MarkdownStudioPwaState {
   canInstall: ShallowRef<boolean>
   isInstalled: ShallowRef<boolean>
   listenersAttached: boolean
-  needRefresh: ShallowRef<boolean>
   offlineReady: ShallowRef<boolean>
   promptEvent: ShallowRef<Event | null>
-  updateServiceWorker: ShallowRef<((reloadPage?: boolean) => Promise<void>) | null>
 }

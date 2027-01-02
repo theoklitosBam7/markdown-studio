@@ -7,34 +7,15 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
-interface RegisterPwaServiceWorkerInput {
-  register: (options: RegisterPwaServiceWorkerOptions) => (reloadPage?: boolean) => Promise<void>
-}
-
-interface RegisterPwaServiceWorkerOptions {
-  onNeedRefresh: () => void
-  onOfflineReady: () => void
-}
-
 let testState: MarkdownStudioPwaState | null = null
 
-export function registerPwaServiceWorker(input: RegisterPwaServiceWorkerInput): void {
-  if (typeof window === 'undefined') {
+export function registerPwaServiceWorker(): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return
   }
 
   ensureListeners()
-  const state = getPwaState()
-
-  state.updateServiceWorker.value = input.register({
-    onNeedRefresh() {
-      state.needRefresh.value = true
-      state.offlineReady.value = false
-    },
-    onOfflineReady() {
-      state.offlineReady.value = true
-    },
-  })
+  void registerOfflineWorker()
 }
 
 export function resetPwaStateForTests(): void {
@@ -48,10 +29,8 @@ export function resetPwaStateForTests(): void {
 
   state.canInstall.value = false
   state.isInstalled.value = false
-  state.needRefresh.value = false
   state.offlineReady.value = false
   state.promptEvent.value = null
-  state.updateServiceWorker.value = null
 }
 
 export function usePwa() {
@@ -84,23 +63,8 @@ export function usePwa() {
     }
   }
 
-  async function updateApp(): Promise<void> {
-    const state = getPwaState()
-
-    if (!state.updateServiceWorker.value) {
-      return
-    }
-
-    await state.updateServiceWorker.value(true)
-    state.needRefresh.value = false
-  }
-
   function dismissOfflineReady(): void {
     getPwaState().offlineReady.value = false
-  }
-
-  function dismissRefreshPrompt(): void {
-    getPwaState().needRefresh.value = false
   }
 
   const state = getPwaState()
@@ -108,12 +72,9 @@ export function usePwa() {
   return {
     canInstall: readonly(state.canInstall),
     dismissOfflineReady,
-    dismissRefreshPrompt,
     install,
     isInstalled: readonly(state.isInstalled),
-    needRefresh: readonly(state.needRefresh),
     offlineReady: readonly(state.offlineReady),
-    updateApp,
   }
 }
 
@@ -122,10 +83,8 @@ function createPwaState(): MarkdownStudioPwaState {
     canInstall: shallowRef(false),
     isInstalled: shallowRef(false),
     listenersAttached: false,
-    needRefresh: shallowRef(false),
     offlineReady: shallowRef(false),
     promptEvent: shallowRef<Event | null>(null),
-    updateServiceWorker: shallowRef<((reloadPage?: boolean) => Promise<void>) | null>(null),
   }
 }
 
@@ -181,6 +140,21 @@ function isStandaloneDisplayMode(): boolean {
     (supportsMatchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     (window.navigator as { standalone?: boolean } & Navigator).standalone === true
   )
+}
+
+async function registerOfflineWorker(): Promise<void> {
+  const state = getPwaState()
+
+  try {
+    const existing = await navigator.serviceWorker.getRegistration()
+    await navigator.serviceWorker.register('/sw.js')
+    // Show the notice only when the worker becomes active for the first time.
+    if (existing?.active) return
+    await navigator.serviceWorker.ready
+    state.offlineReady.value = true
+  } catch (error) {
+    console.warn('Markdown Studio will not open without a connection.', error)
+  }
 }
 
 function syncInstallAvailability(): void {

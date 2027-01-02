@@ -111,7 +111,6 @@ export interface EditorWorkspaceController {
     dismissUpdateBanner(): void
     downloadUpdate(): void
     install(): Promise<void>
-    updateApp(): Promise<void>
   }
 }
 
@@ -185,7 +184,6 @@ export interface EditorWorkspaceState {
   isTableDimensionPickerOpen: Readonly<Ref<boolean>>
   outlineHeadings: ComputedRef<MarkdownOutlineHeading[]>
   pdfExportUnavailableReason: Readonly<Ref<string>>
-  pwaBannerStatus: Readonly<Ref<'offline-ready' | 'update-available'>>
   renderedHtml: Readonly<Ref<string>>
   showBanner: Readonly<Ref<boolean>>
   showPwaBanner: Readonly<Ref<boolean>>

@@ -29,6 +29,12 @@
       "path": "./apps/web/tsconfig.json"
     },
     {
+      "path": "./apps/web/tsconfig.node.json"
+    },
+    {
+      "path": "./apps/web/worker/tsconfig.json"
+    },
+    {
       "path": "./apps/macos/tsconfig.json"
     },
     {
